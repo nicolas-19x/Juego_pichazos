@@ -1,0 +1,39 @@
+# --- Unity (proyecto en Umbral/) ---
+Umbral/[Ll]ibrary/
+Umbral/[Tt]emp/
+Umbral/[Oo]bj/
+Umbral/[Bb]uild/
+Umbral/[Bb]uilds/
+Umbral/[Ll]ogs/
+Umbral/[Uu]ser[Ss]ettings/
+Umbral/[Mm]emoryCaptures/
+Umbral/[Rr]ecordings/
+Umbral/*.csproj
+Umbral/*.sln
+Umbral/*.slnx
+Umbral/*.user
+Umbral/*.pidb
+Umbral/*.booproj
+Umbral/*.svd
+Umbral/*.pdb
+Umbral/*.mdb
+Umbral/*.opendb
+Umbral/*.VC.db
+Umbral/.vs/
+Umbral/.vscode/
+Umbral/.idea/
+Umbral/Assets/Plugins/Editor/JetBrains*
+Umbral/crashlytics-build.properties
+*.apk
+*.aab
+*.unitypackage
+
+# --- Herramientas .NET (tests fuera del editor) ---
+tools/**/bin/
+tools/**/obj/
+tools/**/TestResults/
+
+# --- Sistema ---
+.DS_Store
+Thumbs.db
+desktop.ini
