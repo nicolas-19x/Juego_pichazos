@@ -1,62 +1,66 @@
-# TECH_ARCH — Arquitectura técnica
+# TECH_ARCH — Arquitectura técnica (web)
 
-## Motor y paquetes
-- **Unity 6.3 LTS (6000.3)** + **URP**. Objetivo: **PC Windows**. Móvil podría plantearse en el futuro, pero no condiciona el código.
-- Declarados en `Umbral/Packages/manifest.json` (versiones verificadas para 6000.3): Input System **1.20.1**, Cinemachine **3.1.8**, Animation Rigging **1.4.1**, Timeline **1.8.13**.
-- **URP y Test Framework** son paquetes *core* fijados a la versión del editor. El script `Umbral > Configurar proyecto` los instala sin indicar versión al abrir el proyecto por primera vez.
+> Vigente desde el 27-nov-2026. Sustituye a la arquitectura de Unity, archivada en `Umbral/` como referencia de la simulación.
+> Detalle y fuentes: `PROMPT_MAESTRO_WEB.md` §11 e `INVESTIGACION_WEB.md`.
+
+## Stack
+| Pieza | Elección (versión al 27-nov-2026) |
+|---|---|
+| Lenguaje | TypeScript 7 (estricto) |
+| Motor | Babylon.js 9.38 (`@babylonjs/core`, `@babylonjs/loaders`; `@babylonjs/inspector` solo en desarrollo) — Apache-2.0 |
+| Física | Havok (`@babylonjs/havok` 1.3.14) — MIT, requiere WASM SIMD |
+| Empaquetado | Vite 8 |
+| Tests | Vitest 5 (simulación) · Playwright (juego real, partidas automáticas y capturas) |
+| Render | WebGL2 base; WebGPU opcional tras medir |
+| Escritorio | Electron (fase final) |
+
+Las versiones exactas se fijan en `package.json` y solo se actualizan a propósito, con los tests en verde.
 
 ## Principio: simulación separada de la presentación
 ```
-Input (Input System / Input Manager) ─► InputFrame relativo al rival
-                                              │
-                              MatchSimulation (C# puro, 60 ticks/s)
-                              Fighter ×2 · CombatStateMachine · hitboxes lógicas
-                              recursos · combos · rondas · telemetría
-                                              │ CombatEvent (HitResolved, ActionStarted…)
-           ┌──────────────────┬───────────────┼────────────────┬──────────────┐
-      FighterView       GrayboxFeedback   DuelCameraView     GrayboxHud    CombatTelemetry
-   (cápsula, brazo,     (chispas, sonido    (solver puro +    (IMGUI)        (CSV)
-    anillo de guardia)   procedural)         suavizado)
+Teclado (eventos) + mando (sondeo por tick) ─► InputFrame relativo al rival
+                                                     │
+                                  sim/ (TypeScript puro, 60 ticks/s, determinista)
+                                  luchadores · máquina de estados · hitboxes lógicas
+                                  recursos · combos · rondas · CPU · telemetría
+                                                     │ CombatEvent (HitResolved, ActionStarted…)
+        ┌──────────────────┬─────────────────┬───────┴──────────┬─────────────────┐
+   fighters/          fx/ + audio/        camera/              ui/            Havok (solo secundario)
+ (GLB, AnimationGroups,  (partículas,       (solver puro +       (HUD HTML,      (accesorios, escombros,
+  IK, outline)           Node Materials,     suavizado)           entrenamiento)   ragdoll al K.O.)
+                         audio v2)
 ```
-- La simulación **no referencia UnityEngine** (`noEngineReferences: true`): se compila y prueba con .NET fuera del editor.
-- La presentación **solo lee** el estado y los eventos. Nunca decide impactos.
+- `sim/` **no importa Babylon**: se prueba con Vitest en Node.
+- La presentación **solo lee** el estado y los eventos.
+- Havok **nunca** decide impactos ni el movimiento de los luchadores.
 
-## Ensamblados
-| Ensamblado | Carpeta | Depende de | Contenido |
-|---|---|---|---|
-| `Umbral.Simulation` | `Scripts/Simulation` | — | `Core` (reloj, entrada, matemáticas), `Data` (definiciones y roster de graybox), `Combat` (simulación, reglas, eventos, telemetría), `AI` (CPU y dummy), `CameraMath` (solver de cámara) |
-| `Umbral.Graybox` | `Scripts/Graybox` | Simulation, Unity.InputSystem (opcional) | Escena de prueba construida por código |
-| `Umbral.Editor` | `Scripts/Editor` | Graybox, URP (opcional) | Configuración automática del proyecto |
-| `Umbral.Simulation.Tests` | `Tests/EditMode` | Simulation, NUnit | 58 tests EditMode |
-
-Los defines opcionales (`UMBRAL_INPUT_SYSTEM`, `UMBRAL_URP`, `UMBRAL_TEST_FRAMEWORK`) salen de `versionDefines`. Así el proyecto compila aunque falte un paquete.
-
-## Decisiones técnicas clave
-- **Tick fijo de 60 Hz** con acumulador (`CombatClock`), máximo 5 ticks por frame e interpolación visual con `Alpha`.
-- **Hitboxes lógicas** (esferas contra cápsula vertical) calculadas por la simulación. Sin PhysX en el combate.
-- **Orientación bloqueada** durante acciones sin rastreo: el paso lateral las esquiva de forma natural.
-- **Evaluación simultánea** de impactos: los intercambios son posibles y deterministas.
-- **Datos como clases `[Serializable]`** en C# puro (`ActionDefinition`, `CharacterDefinition`). En la Fase 2 se envolverán en ScriptableObjects (`CharacterAsset`), sin cambiar la simulación.
-- **GUIDs estables** en los `.meta`: se derivan de la ruta del archivo, así las referencias no se rompen al clonar el repositorio.
-
-## Estructura de carpetas
+## Estructura prevista
 ```
-Umbral/                       ← proyecto Unity (abrir esta carpeta en Unity Hub)
-  Assets/_Umbral/
-    Scripts/Simulation/{Core,Data,Combat,AI,CameraMath}
-    Scripts/Graybox/
-    Scripts/Editor/
-    Tests/EditMode/
-    Scenes/Graybox.unity      ← se genera al abrir el proyecto
-    Settings/                 ← asset de URP generado
-  Packages/manifest.json
-  ProjectSettings/ProjectVersion.txt
-tools/SimTests/               ← tests de la simulación con .NET (fuera de Unity)
+web/
+  src/
+    sim/        ← port de Umbral/Assets/_Umbral/Scripts/Simulation (C#)
+    data/       ← EJE y BASTIÓN (después en JSON)
+    game/       ← bucle de paso fijo e interpolación
+    input/  render/  fighters/  fx/  audio/  camera/  ui/
+  tests/
+    sim/        ← port de los 58 tests (Vitest)
+    e2e/        ← Playwright: arranque, partida automática, capturas
+  public/       ← assets servidos (GLB, KTX2, audio, wasm)
+  package.json  vite.config.ts  tsconfig.json
+Umbral/         ← proyecto Unity archivado (referencia)
 docs/
 ```
 
+## Decisiones técnicas clave
+- **Paso fijo de 60 Hz** con acumulador, límite de delta e interpolación del render.
+- **Determinismo:** PRNG con semilla; nada de `Math.random` ni `Date` en `sim/`.
+- **Entrada:** pulsaciones acumuladas entre ticks y buffer de 6 ticks; autorrepetición del teclado ignorada.
+- **Escena diestra** (`scene.useRightHandedSystem = true`), por compatibilidad de los ragdolls con glTF.
+- **Assets propios servidos desde el proyecto**, sin el CDN de Babylon en la build.
+- **Señal de "escena lista"** expuesta para que Playwright espere de forma fiable antes de capturar.
+
 ## Convenciones
-- Código y comentarios en español (los identificadores técnicos pueden ir en inglés).
-- Un `id` en minúsculas por acción con prefijo de personaje: `eje_rapida`, `bastion_fuerte`.
-- No se borra código ni assets sin rastrear referencias.
+- Código en TypeScript estricto; comentarios en español.
+- Un `id` en minúsculas por acción con prefijo de personaje (`eje_rapida`).
 - Cada cambio de reglas va acompañado de su test.
+- No se borra código ni assets sin rastrear referencias.

@@ -2,7 +2,7 @@
 
 | Fecha | Decisión | Estado | Alternativas | Motivo |
 |---|---|---|---|---|
-| 26-nov-2026 | Unity 6.3 LTS + URP | Confirmada (brief) | HDRP, Unreal | Equilibrio entre calidad, flexibilidad y rendimiento. Los enlaces de Unreal del brief se ignoran. |
+| 26-nov-2026 | Unity 6.3 LTS + URP | **Sustituida el 27-nov-2026** (ver abajo) | HDRP, Unreal | Equilibrio entre calidad, flexibilidad y rendimiento. Los enlaces de Unreal del brief se ignoran. |
 | 26-nov-2026 | Sin historia, campaña, lore, mundo abierto, online ni equipos | Confirmada (brief) | — | Alcance cerrado. |
 | 26-nov-2026 | Proyecto personal y privado, sin publicación | Confirmada (brief) | — | Se admiten licencias no comerciales que permitan el uso privado. |
 | 27-nov-2026 | Cámara: diorama 3D con eje de duelo | **Candidata aprobada; se decide con la prueba A/B/C** | 2.5D lateral, arena libre | Claridad casi 2.5D con profundidad. Se valida con la prueba A/B/C en la Fase 1. |
@@ -21,3 +21,8 @@
 | 27-nov-2026 | La energía se conserva entre rondas | Hipótesis | Reiniciar cada ronda | Da continuidad a la partida. Se revisa con las pruebas |
 | 27-nov-2026 | URP y Test Framework se instalan desde el editor (script de configuración), no desde el manifest | Confirmada | Fijar versión en el manifest | Son paquetes core fijados a la versión del editor y su versión no está publicada en el registro |
 | 27-nov-2026 | Simulación compilable fuera de Unity (`tools/SimTests`) | Confirmada | Solo Test Runner de Unity | Permite a Claude probar el combate en la nube sin el editor |
+| 27-nov-2026 | **Plataforma web: TypeScript + Babylon.js 9 + Havok** en lugar de Unity | **Confirmada por el creador** | Unity 6.3/6.6, Godot, Unreal | Unity no abrió en el PC del creador (instalación dañada). En la web Claude puede ejecutar, jugar y capturar el juego por sí mismo, sin instalación para el creador; Havok (MIT) aporta física de calidad. Ver `INVESTIGACION_WEB.md` |
+| 27-nov-2026 | WebGL2 como base obligatoria; WebGPU opcional tras medir | Confirmada | Solo WebGPU | WebGPU no está disponible en el entorno de pruebas de Claude y no siempre rinde más |
+| 27-nov-2026 | Escena diestra (`useRightHandedSystem`) | Confirmada | Escena zurda por defecto | Los ragdolls con glTF solo funcionan en escenas diestras |
+| 27-nov-2026 | Electron para el `.exe` de Windows (fase final) | Propuesta | Tauri | Chromium fijo: el render y el WebGPU son los que probamos |
+| 27-nov-2026 | El proyecto Unity (`Umbral/`) queda archivado como referencia de la simulación | Confirmada | Borrarlo | Sus 58 tests son la especificación del port a TypeScript |

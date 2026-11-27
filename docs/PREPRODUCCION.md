@@ -182,6 +182,8 @@ Nombres en clave, no definitivos. **No usan a personas reales:** eso llega cuand
 
 ## 6. Arquitectura técnica (Unity 6.3 LTS + URP)
 
+> **Sustituida el 27-nov-2026** por la plataforma web (Babylon.js + Havok). Ver `TECH_ARCH.md` y `PROMPT_MAESTRO_WEB.md`. Esta sección se conserva como registro.
+
 ### 6.1 Versiones verificadas
 | Paquete | Versión para 6000.3 | Estado |
 |---|---|---|

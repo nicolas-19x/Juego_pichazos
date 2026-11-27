@@ -13,7 +13,7 @@
 | T9 | Fichas de EJE y BASTIÓN (CHARACTERS.md) | Pendiente (Fase 1–2) |
 | T10 | ART_BIBLE.md inicial | Pendiente (antes de modelar) |
 
-## Fase 1: graybox y prueba de diversión
+## Fase 1 (Unity, archivada el 27-nov-2026)
 | # | Tarea | Responsable | Estado |
 |---|---|---|---|
 | F1-1 | Graybox jugable: arena, 2 luchadores, combate completo, CPU, entrenamiento, telemetría | Claude | **Hecha** (sin probar en el editor) |
@@ -23,7 +23,17 @@
 | F1-5 | Ajuste de números según telemetría y sensaciones | Claude | Pendiente |
 | F1-6 | Decidir cámara y registrar en DECISIONS.md | Creador | Pendiente |
 
-## Fase 2 (preparada)
+## Fase 1: graybox web (actual)
+| # | Tarea | Responsable | Estado |
+|---|---|---|---|
+| W1 | Adaptar el prompt maestro a la web e investigar técnicas | Claude | **Hecha** (`PROMPT_MAESTRO_WEB.md`, `INVESTIGACION_WEB.md`) |
+| W2 | Proyecto Vite + TypeScript + Babylon.js 9 + Havok con versiones fijadas | Claude | **Siguiente** |
+| W3 | Port de la simulación a `sim/` con los 58 tests en Vitest | Claude | Pendiente |
+| W4 | Graybox: arena, cápsulas, cámaras A/B/C, HUD, entrenamiento, chispas y sonido | Claude | Pendiente |
+| W5 | Playwright: partida automática y capturas revisadas | Claude | Pendiente |
+| W6 | Abrir en el PC, prueba A/B/C, datos de hardware | Creador | Pendiente |
+
+## Fase 2 (preparada, se adaptará a la web)
 - Envolver datos en ScriptableObjects (`CharacterAsset`) y editor de acciones.
 - Cámara del modo ganador con Cinemachine 3.
 - Entrada configurable con Input Actions (rebind).
