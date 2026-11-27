@@ -1,0 +1,431 @@
+/**
+ * Orquestador del graybox: bucle de paso fijo (60 ticks/s) con interpolación, eventos de la
+ * simulación hacia efectos, física secundaria, sonido, cámara y HUD; teclas de herramientas;
+ * y ganchos para las pruebas automáticas (window.__umbral).
+ */
+import { Color3, Vector3, type AbstractEngine, type Mesh, type Scene } from "@babylonjs/core";
+import { fadeOccluders } from "../render/occlusion";
+import { CAMERA_MODES, type CameraMode } from "../sim/camera";
+import { CombatClock, emptyInput, type InputFrame } from "../sim/core";
+import { CpuBrain, DIFFICULTIES, DUMMY_MODES, type CpuDifficulty } from "../sim/cpu";
+import { HitIntensity } from "../sim/data";
+import { MatchSimulation } from "../sim/match";
+import { createCharacter } from "../sim/roster";
+import { defaultConfig, type CombatEvent } from "../sim/state";
+import { Sfx } from "../audio/sfx";
+import { CameraView } from "../camera/view";
+import { FighterView } from "../fighters/view";
+import { Effects } from "../fx/effects";
+import { InputManager } from "../input/input";
+import { PHYSICS_QUALITY, PhysicsWorld } from "../physics/world";
+import { buildArenaVisual, setupLighting, type QualityLevel, type SceneBundle } from "../render/scene";
+import { Hud } from "../ui/hud";
+import { toWorld, toWorld3 } from "./coords";
+
+const P_COLORS = [new Color3(0.25, 0.55, 1), new Color3(1, 0.5, 0.2)];
+const MATCHUPS: [string, string][] = [["eje", "bastion"], ["bastion", "eje"], ["eje", "eje"], ["bastion", "bastion"]];
+const CAMERA_LABEL: Record<CameraMode, string> = { Lateral25D: "Cámara A · 2.5D", DioramaEjeDuelo: "Cámara B · diorama", ArenaLibre: "Cámara C · libre" };
+
+export interface GameOptions {
+  quality: QualityLevel;
+  camera: CameraMode;
+  training: boolean;
+  /** CPU contra CPU (pruebas automáticas y demostración). */
+  autoplay: boolean;
+  seed: number;
+  renderer: string;
+}
+
+export class Game {
+  readonly sim: { current: MatchSimulation };
+  private readonly clock = new CombatClock();
+  private readonly input: InputManager;
+  private readonly camera: CameraView;
+  private readonly bundle: SceneBundle;
+  private readonly physics: PhysicsWorld;
+  private readonly fx: Effects;
+  private readonly sfx = new Sfx();
+  private readonly hud: Hud;
+  private readonly cpu: [CpuBrain, CpuBrain];
+  private views: FighterView[] = [];
+  private matchup = 0;
+  private training: boolean;
+  private p2Cpu = true;
+  private p1Cpu: boolean;
+  private paused = false;
+  private showHitboxes = false;
+  private showPanel = true;
+  private showHelp = true;
+  private quality: QualityLevel;
+  private readonly history: { forward: number; lateral: number; held: number; ticks: number }[] = [];
+  private lastHitDir = [new Vector3(1, 0, 0), new Vector3(-1, 0, 0)];
+  private lastHitStrength = [1, 1];
+  /** Contadores para pruebas automáticas. */
+  readonly counters = { hits: 0, blocks: 0, parries: 0, guardBreaks: 0, resonances: 0, kos: 0, wallSlams: 0, rounds: 0, matches: 0, ticks: 0 };
+  readonly eventLog: string[] = [];
+
+  constructor(private readonly engine: AbstractEngine, private readonly scene: Scene, havok: unknown, hudRoot: HTMLElement, private readonly opts: GameOptions) {
+    this.quality = opts.quality;
+    this.training = opts.training;
+    this.p1Cpu = opts.autoplay;
+    this.camera = new CameraView(scene);
+    this.camera.setMode(opts.camera);
+    this.bundle = setupLighting(scene, this.camera.camera, opts.quality);
+    const radius = defaultConfig().rules.arenaRadius;
+    this.occluders = buildArenaVisual(scene, radius, this.bundle.shadows);
+    this.physics = new PhysicsWorld(scene, havok, this.bundle.shadows, PHYSICS_QUALITY[opts.quality]);
+    this.physics.buildStatic(radius);
+    this.physics.buildProps(radius);
+    this.physics.addFighterProxy(0.4, 1.8);
+    this.physics.addFighterProxy(0.5, 2.0);
+    this.physics.addCape(0, new Color3(0.15, 0.3, 0.75), 0.5);
+    this.physics.addCape(1, new Color3(0.75, 0.3, 0.1), 0.65);
+    this.fx = new Effects(scene);
+    this.hud = new Hud(hudRoot);
+    this.cpu = [new CpuBrain("Normal", opts.seed * 2 + 1), new CpuBrain("Normal", opts.seed * 2 + 2)];
+    this.input = new InputManager(window);
+    this.input.onFirstInteraction = () => this.sfx.unlock();
+    this.input.onHotkey = (code) => this.hotkey(code);
+    this.sim = { current: this.newSim() };
+    this.spawnViews();
+  }
+
+  private newSim(): MatchSimulation {
+    const [a, b] = MATCHUPS[this.matchup];
+    return new MatchSimulation(createCharacter(a), createCharacter(b), defaultConfig({ allowLateral: this.camera.mode !== "Lateral25D", trainingMode: this.training }));
+  }
+
+  private spawnViews(): void {
+    for (const v of this.views) v.dispose();
+    const sim = this.sim.current;
+    this.views = sim.fighters.map((f, i) => new FighterView(this.scene, f, P_COLORS[i], this.bundle.shadows));
+  }
+
+  newMatch(): void {
+    this.sim.current = this.newSim();
+    this.clock.reset();
+    for (const c of this.cpu) c.reset();
+    this.input.clearPressed();
+    this.history.length = 0;
+    this.spawnViews();
+    this.physics.resetProps();
+    this.camera.snap();
+  }
+
+  // ------------------------------------------------------------------ Bucle
+
+  frame(dt: number): void {
+    const sim = this.sim.current;
+    if (!this.paused) {
+      const ticks = this.clock.advance(dt);
+      for (let i = 0; i < ticks; i++) this.tick();
+    }
+    const alpha = this.paused ? 1 : this.clock.alpha;
+    const p1 = this.views[0].interpolated(alpha);
+    const p2 = this.views[1].interpolated(alpha);
+    this.camera.update(p1, p2, dt);
+    const focus = Vector3.Center(p1, p2).add(new Vector3(0, 1, 0));
+    fadeOccluders(this.occluders, this.camera.camera.position, focus);
+    fadeOccluders(this.physics.propMeshes, this.camera.camera.position, focus);
+
+    sim.fighters.forEach((f, i) => {
+      const v = this.views[i];
+      v.hidden = f.state === "KO" && this.physics.hasRagdoll && this.ragdollOwner === i;
+      v.render(f, alpha, this.showHitboxes, dt);
+      const visible = !v.hidden;
+      this.physics.setFighterTarget(i, v.interpolated(alpha), f.def.bodyHeight, visible && f.state !== "Knockdown" && f.state !== "KO");
+      this.physics.setCapeAnchor(i, v.capeAnchor(f, alpha), v.yaw(f), visible);
+    });
+
+    const projs = sim.projectiles.map((p) => ({ id: p.id, owner: p.owner, position: toWorld(p.position, p.height), radius: p.radius }));
+    this.fx.syncProjectiles(projs);
+    this.physics.syncProjectiles(projs);
+    this.fx.update(dt);
+    this.physics.update(dt);
+
+    this.hud.update(sim, {
+      cameraLabel: CAMERA_LABEL[this.camera.mode],
+      matchup: `${sim.fighters[0].def.displayName} vs ${sim.fighters[1].def.displayName}`,
+      training: this.training,
+      p2Label: this.p2Cpu ? `CPU ${this.cpu[1].mode === "Cpu" ? this.cpu[1].difficulty : this.cpu[1].mode}` : "P2",
+      showPanel: this.showPanel, showHelp: this.showHelp, paused: this.paused,
+      fps: this.engine.getFps(),
+      physics: { bodies: this.physics.stats.bodies, debris: this.physics.activeDebris, impulses: this.physics.stats.impulses, ragdolls: this.physics.stats.ragdolls, propSpeed: this.physics.stats.propMaxSpeed },
+      history: this.history, hitboxes: this.showHitboxes, shake: this.camera.shakeEnabled, quality: this.quality, renderer: this.opts.renderer,
+    });
+  }
+
+  private ragdollOwner = -1;
+  private occluders: Mesh[] = [];
+
+  private tick(): void {
+    const sim = this.sim.current;
+    const [f0, f1] = sim.fighters;
+    const right = this.camera.flatRight;
+    const forward = this.camera.flatForward;
+    const human0 = this.input.buildFrame(0, right, forward, f1.position.sub(f0.position));
+    const human1 = this.input.buildFrame(1, right, forward, f0.position.sub(f1.position));
+    const in0: InputFrame = this.p1Cpu ? this.cpu[0].think(sim, 0) : human0;
+    const in1: InputFrame = this.p2Cpu ? this.cpu[1].think(sim, 1) : human1;
+    this.recordHistory(in0);
+    sim.step(in0, in1);
+    this.counters.ticks++;
+    this.views[0].onTick(f0);
+    this.views[1].onTick(f1);
+    for (const e of sim.events) this.onEvent(e);
+  }
+
+  private recordHistory(i: InputFrame): void {
+    const last = this.history[this.history.length - 1];
+    if (last && last.forward === i.forward && last.lateral === i.lateral && last.held === i.held && i.pressed === 0) {
+      last.ticks++;
+      return;
+    }
+    this.history.push({ forward: i.forward, lateral: i.lateral, held: i.held | i.pressed, ticks: 1 });
+    if (this.history.length > 18) this.history.shift();
+  }
+
+  // ------------------------------------------------------------------ Eventos de la simulación
+
+  private onEvent(e: CombatEvent): void {
+    const sim = this.sim.current;
+    if (this.eventLog.length > 400) this.eventLog.shift();
+    this.eventLog.push(`${e.type}:${e.outcome}:${e.actionId ?? ""}`);
+    const point = toWorld3(e.point);
+    switch (e.type) {
+      case "HitResolved": {
+        this.fx.hit(e.outcome, e.intensity, point);
+        this.sfx.hit(e.outcome, e.intensity);
+        const k = e.intensity as number;
+        const dir = toWorld(e.direction, 0);
+        if (e.outcome === "Hit" || e.outcome === "GuardBreak") {
+          this.counters.hits += e.outcome === "Hit" ? 1 : 0;
+          this.counters.guardBreaks += e.outcome === "GuardBreak" ? 1 : 0;
+          this.views[e.defender].hitFlash(3);
+          this.views[e.defender].hitShake(0.08 + 0.04 * k);
+          if (e.intensity >= HitIntensity.Fuerte) this.camera.addShake(0.05 + 0.05 * (k - 2), 0.18);
+          this.lastHitDir[e.defender] = dir;
+          this.lastHitStrength[e.defender] = 1 + k;
+          // Física: los golpes fuertes empujan objetos cercanos y sueltan escombros.
+          if (e.intensity >= HitIntensity.Media) {
+            this.physics.radialImpulse(point, 3.5 + 1.5 * k, 4 + 5 * k);
+            this.physics.spawnDebris(point, dir, 3 + k * 4, k >= 2 ? new Color3(1, 0.6, 0.25) : new Color3(0.8, 0.8, 0.85), 3 + k * 1.5);
+          }
+          // Choque contra el muro: si el golpe deja al defensor junto a la pared, la pared "responde".
+          const d = sim.fighters[e.defender];
+          const R = sim.rules.arenaRadius;
+          if (d.position.length > R - 1.6 && e.intensity >= HitIntensity.Media) {
+            const wall = toWorld(d.position.normalized.scale(R), 0.9);
+            this.counters.wallSlams++;
+            this.physics.radialImpulse(wall, 4, 10 + 6 * k, 0.5);
+            this.physics.spawnDebris(wall, toWorld(d.position.normalized.neg(), 0).add(new Vector3(0, 0.6, 0)), 6 + 3 * k, new Color3(0.55, 0.58, 0.68), 4);
+            this.fx.burst(wall, new Color3(0.7, 0.75, 0.85), 30, 2, 0.14);
+            this.camera.addShake(0.08, 0.2);
+            this.sfx.play("golpeSeco", 0.9, 0.8);
+          }
+        } else if (e.outcome === "Blocked") {
+          this.counters.blocks++;
+          this.physics.spawnDebris(point, dir, 2, new Color3(0.3, 0.85, 1), 2.5);
+        } else if (e.outcome === "Parried") {
+          this.counters.parries++;
+          this.views[e.attacker].hitFlash(4);
+          this.physics.radialImpulse(point, 3, 6);
+        }
+        break;
+      }
+      case "ActionStarted":
+        this.sfx.play("accion", 0.5, 0.9 + Math.random() * 0.25);
+        break;
+      case "ResonanceStarted":
+        this.counters.resonances++;
+        this.sfx.play("resonancia", 0.8);
+        this.fx.shockwave(point, new Color3(1, 0.8, 0.3), 5, 0.5);
+        this.fx.burst(point, new Color3(1, 0.85, 0.35), 60, 3, 0.15);
+        this.physics.radialImpulse(point, 6, 14, 0.6);
+        break;
+      case "Liberation":
+        this.sfx.play("resonancia", 0.7, 1.5);
+        this.fx.shockwave(point, new Color3(0.5, 1, 1), 6, 0.45);
+        this.physics.radialImpulse(point, 6, 16, 0.5);
+        break;
+      case "GuardBroken":
+        this.sfx.play("quiebre");
+        break;
+      case "Knockdown":
+        this.sfx.play("golpeSeco", 0.8);
+        this.fx.burst(point, new Color3(0.75, 0.72, 0.7), 20, 1, 0.12);
+        this.physics.radialImpulse(point, 2.5, 5, 0.8);
+        break;
+      case "ProjectileClash":
+        this.sfx.play("bloqueo", 0.8, 0.7);
+        this.fx.burst(point, new Color3(1, 1, 1), 30, 2, 0.12);
+        this.physics.radialImpulse(point, 3, 8);
+        break;
+      case "RoundStarted":
+        this.views.forEach((v, i) => v.snap(sim.fighters[i]));
+        this.physics.resetProps();
+        this.ragdollOwner = -1;
+        this.hud.showToast(`RONDA ${sim.roundNumber}`);
+        break;
+      case "FightStarted":
+        this.sfx.play("ronda", 0.7);
+        this.hud.showToast("¡COMBATE!");
+        break;
+      case "RoundEnded": {
+        this.counters.rounds++;
+        this.sfx.play("ronda", 0.7, 0.8);
+        const ko = sim.fighters.find((f) => f.health <= 0);
+        this.hud.showToast(e.winner < 0 ? "EMPATE" : ko ? "K.O." : "TIEMPO");
+        if (ko) {
+          this.counters.kos++;
+          // Ragdoll al K.O.: la cápsula se sustituye por un cuerpo articulado con física.
+          const v = this.views[ko.index];
+          const p = v.interpolated(1);
+          this.physics.spawnRagdoll(new Vector3(p.x, Math.max(0, p.y), p.z), v.yaw(ko), ko.def.bodyHeight, P_COLORS[ko.index].scale(0.8), this.lastHitDir[ko.index], this.lastHitStrength[ko.index]);
+          this.ragdollOwner = ko.index;
+          this.camera.addShake(0.12, 0.3);
+        }
+        break;
+      }
+      case "MatchEnded":
+        this.counters.matches++;
+        this.hud.showToast(e.winner < 0 ? "EMPATE — R para repetir" : `GANA P${e.winner + 1} (${sim.fighters[e.winner].def.displayName}) — R para repetir`, 999);
+        break;
+      default:
+        break;
+    }
+  }
+
+  // ------------------------------------------------------------------ Herramientas
+
+  private hotkey(code: string): void {
+    const sim = this.sim.current;
+    switch (code) {
+      case "Digit1":
+      case "Digit2":
+      case "Digit3": {
+        const mode = CAMERA_MODES[Number(code.slice(5)) - 1];
+        this.camera.setMode(mode);
+        this.newMatch();
+        this.hud.showToast(mode === "Lateral25D" ? "Cámara A: 2.5D lateral (sin movimiento lateral)" : mode === "DioramaEjeDuelo" ? "Cámara B: diorama con eje de duelo" : "Cámara C: arena libre");
+        break;
+      }
+      case "Digit4":
+        this.showHitboxes = !this.showHitboxes;
+        break;
+      case "Digit5":
+        this.p2Cpu = !this.p2Cpu;
+        this.hud.showToast(this.p2Cpu ? "P2: CPU" : "P2: humano");
+        break;
+      case "Digit6": {
+        const next = DIFFICULTIES[(DIFFICULTIES.indexOf(this.cpu[1].difficulty) + 1) % DIFFICULTIES.length] as CpuDifficulty;
+        this.cpu.forEach((c) => (c.difficulty = next));
+        this.hud.showToast(`Dificultad CPU: ${next}`);
+        break;
+      }
+      case "Digit7":
+        this.cpu[1].mode = DUMMY_MODES[(DUMMY_MODES.indexOf(this.cpu[1].mode) + 1) % DUMMY_MODES.length];
+        this.p2Cpu = true;
+        this.hud.showToast(`Rival: ${this.cpu[1].mode}`);
+        break;
+      case "Digit8":
+        this.training = !this.training;
+        this.newMatch();
+        this.hud.showToast(this.training ? "Modo ENTRENAMIENTO" : "Modo VERSUS");
+        break;
+      case "Digit9":
+        this.exportTelemetry();
+        break;
+      case "Digit0":
+        this.camera.shakeEnabled = !this.camera.shakeEnabled;
+        this.hud.showToast(this.camera.shakeEnabled ? "Sacudida de cámara: SÍ" : "Sacudida de cámara: NO");
+        break;
+      case "KeyR":
+        if (sim.phase === "MatchOver" || !this.training) {
+          this.newMatch();
+          this.hud.showToast("Partida reiniciada");
+        } else {
+          sim.resetPositions();
+          this.views.forEach((v, i) => v.snap(sim.fighters[i]));
+          this.camera.snap();
+        }
+        break;
+      case "KeyP":
+      case "Escape":
+        this.paused = !this.paused;
+        break;
+      case "Tab":
+        this.showPanel = !this.showPanel;
+        break;
+      case "KeyH":
+        this.showHelp = !this.showHelp;
+        break;
+      case "KeyC":
+        this.matchup = (this.matchup + 1) % MATCHUPS.length;
+        this.newMatch();
+        this.hud.showToast(`${this.sim.current.fighters[0].def.displayName} vs ${this.sim.current.fighters[1].def.displayName}`);
+        break;
+      case "KeyQ": {
+        const order: QualityLevel[] = ["bajo", "medio", "alto"];
+        const next = order[(order.indexOf(this.quality) + 1) % 3];
+        const url = new URL(window.location.href);
+        url.searchParams.set("calidad", next);
+        window.location.href = url.toString(); // la calidad reconstruye sombras y post-proceso
+        break;
+      }
+      case "KeyG":
+        void this.togglePhysicsDebug();
+        break;
+      default:
+        break;
+    }
+  }
+
+  private physicsViewer: { dispose(): void } | null = null;
+
+  private async togglePhysicsDebug(): Promise<void> {
+    if (this.physicsViewer) {
+      this.physicsViewer.dispose();
+      this.physicsViewer = null;
+      this.hud.showToast("Depuración de física: NO");
+      return;
+    }
+    const { PhysicsViewer } = await import("@babylonjs/core");
+    const viewer = new PhysicsViewer(this.scene);
+    for (const mesh of this.scene.meshes) {
+      const body = (mesh as unknown as { physicsBody?: Parameters<typeof viewer.showBody>[0] }).physicsBody;
+      if (body) viewer.showBody(body);
+    }
+    this.physicsViewer = viewer;
+    this.hud.showToast("Depuración de física: SÍ");
+  }
+
+  exportTelemetry(): void {
+    const csv = this.sim.current.telemetry.toCsv();
+    const blob = new Blob([csv], { type: "text/csv" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `umbral_${new Date().toISOString().replace(/[:.]/g, "-")}_${this.camera.mode}.csv`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+    this.hud.showToast("Telemetría descargada");
+  }
+
+  // ------------------------------------------------------------------ Ganchos de prueba
+
+  setAutoplay(on: boolean): void {
+    this.p1Cpu = on;
+    this.p2Cpu = true;
+  }
+
+  setPaused(on: boolean): void {
+    this.paused = on;
+  }
+
+  /** Avanza la simulación de forma determinista (pruebas): n ticks sin depender del reloj. */
+  advanceTicks(n: number): void {
+    for (let i = 0; i < n; i++) this.tick();
+  }
+
+  static readonly emptyInput = emptyInput;
+}

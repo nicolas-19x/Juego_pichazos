@@ -1,0 +1,32 @@
+:root { --fg: #f2f4f8; --dim: #9aa3b5; --panel: rgba(10, 12, 18, 0.72); color-scheme: dark; }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #0d0f17; color: var(--fg); font: 13px/1.35 system-ui, "Segoe UI", sans-serif; }
+#game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; outline: none; touch-action: none; }
+#hud { position: fixed; inset: 0; pointer-events: none; }
+#loading { position: fixed; inset: 0; display: grid; place-items: center; font-size: 18px; color: var(--dim); background: #0d0f17; }
+.top { position: absolute; top: 14px; left: 18px; right: 18px; display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
+.bars { width: min(38vw, 520px); display: flex; flex-direction: column; gap: 4px; }
+.bars.right { align-items: flex-end; text-align: right; }
+.bars .name { font-weight: 700; text-shadow: 0 1px 2px #000; }
+.hp { position: relative; width: 100%; height: 22px; background: #3a0d0d; border: 1px solid rgba(255,255,255,0.15); border-radius: 3px; overflow: hidden; }
+.hp .fill, .hp .crack { position: absolute; top: 0; bottom: 0; left: 0; transition: width 0.08s linear; }
+.bars.right .hp .fill, .bars.right .hp .crack { left: auto; right: 0; }
+.hp .crack { background: rgba(240, 240, 240, 0.75); }
+.hp .fill { background: linear-gradient(#ffe066, #f2b320); }
+.firmeza { width: 60%; height: 6px; background: #142030; border-radius: 3px; overflow: hidden; }
+.bars.right .firmeza { display: flex; justify-content: flex-end; }
+.firmeza .fill { height: 100%; }
+.energy { display: flex; gap: 4px; }
+.seg { width: 46px; height: 11px; border-radius: 2px; background: linear-gradient(to right, #6a7bd6 var(--fill, 0%), #1e2036 var(--fill, 0%)); border: 1px solid rgba(255,255,255,0.12); }
+.bars.right .seg { background: linear-gradient(to left, #6a7bd6 var(--fill, 0%), #1e2036 var(--fill, 0%)); }
+.seg.full { box-shadow: 0 0 6px #8fa0ff; background: #8fa0ff; }
+.status { min-height: 18px; font-size: 12px; }
+.status .res { color: #ffd24d; } .status .dim, .dim { color: var(--dim); } .status .lib { color: #88ffff; } .status .combo { color: #ff8866; }
+.center { text-align: center; min-width: 200px; }
+.timer { font-size: 40px; font-weight: 800; line-height: 1; text-shadow: 0 2px 4px #000; }
+.sub { font-size: 11px; color: var(--dim); margin-top: 4px; }
+.toast { position: absolute; top: 30%; left: 0; right: 0; text-align: center; font-size: 44px; font-weight: 800; letter-spacing: 2px; text-shadow: 0 3px 10px #000; opacity: 0; transition: opacity 0.15s; }
+.toast.on { opacity: 1; }
+.panel { position: absolute; bottom: 14px; width: min(44vw, 520px); padding: 8px 10px; background: var(--panel); border: 1px solid rgba(255,255,255,0.08); border-radius: 6px; font-size: 11.5px; }
+.panel.training { left: 14px; } .panel.help { right: 14px; color: #d6dbe6; }
+.mono { font-family: ui-monospace, Consolas, monospace; white-space: pre; }

@@ -26,3 +26,8 @@
 | 27-nov-2026 | Escena diestra (`useRightHandedSystem`) | Confirmada | Escena zurda por defecto | Los ragdolls con glTF solo funcionan en escenas diestras |
 | 27-nov-2026 | Electron para el `.exe` de Windows (fase final) | Propuesta | Tauri | Chromium fijo: el render y el WebGPU son los que probamos |
 | 27-nov-2026 | El proyecto Unity (`Umbral/`) queda archivado como referencia de la simulación | Confirmada | Borrarlo | Sus 58 tests son la especificación del port a TypeScript |
+| 27-nov-2026 | Teclas de herramientas en 1–0 y letras, no en F1–F12 | Confirmada | Teclas F | El navegador reserva F5 (recargar), F11 (pantalla completa) y F12 (herramientas) |
+| 27-nov-2026 | Luchadores como cuerpos ANIMATED (cinemáticos) en Havok | Confirmada | Character controller de Havok | Empujan objetos sin que la física altere el movimiento que decide la simulación |
+| 27-nov-2026 | Física a 60 Hz con acumulador (`setSubTimeStep`) | Confirmada | Paso variable por frame | Estabilidad independiente de los FPS |
+| 27-nov-2026 | Entrega en un solo HTML (vite-plugin-singlefile, wasm incluido) | Confirmada | Servidor local / Electron | Doble clic sin instalación; Electron queda para la fase final |
+| 27-nov-2026 | Sonido procedural con Web Audio en el graybox | Graybox | Audio engine v2 ya | Sin archivos ni licencias; se sustituye en la Fase 2 |

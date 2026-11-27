@@ -37,3 +37,7 @@ tools/**/TestResults/
 .DS_Store
 Thumbs.db
 desktop.ini
+web/tests/e2e/out/
+web/node_modules/
+web/dist/
+web/dist-single/

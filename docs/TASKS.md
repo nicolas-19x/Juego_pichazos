@@ -27,11 +27,14 @@
 | # | Tarea | Responsable | Estado |
 |---|---|---|---|
 | W1 | Adaptar el prompt maestro a la web e investigar técnicas | Claude | **Hecha** (`PROMPT_MAESTRO_WEB.md`, `INVESTIGACION_WEB.md`) |
-| W2 | Proyecto Vite + TypeScript + Babylon.js 9 + Havok con versiones fijadas | Claude | **Siguiente** |
-| W3 | Port de la simulación a `sim/` con los 58 tests en Vitest | Claude | Pendiente |
-| W4 | Graybox: arena, cápsulas, cámaras A/B/C, HUD, entrenamiento, chispas y sonido | Claude | Pendiente |
-| W5 | Playwright: partida automática y capturas revisadas | Claude | Pendiente |
-| W6 | Abrir en el PC, prueba A/B/C, datos de hardware | Creador | Pendiente |
+| W2 | Proyecto Vite + TypeScript + Babylon.js 9 + Havok con versiones fijadas | Claude | **Hecha** |
+| W3 | Port de la simulación a `sim/` con los 58 tests en Vitest | Claude | **Hecha** (58/58; 2 errores encontrados y corregidos) |
+| W4 | Graybox: arena, cápsulas, cámaras A/B/C, HUD, entrenamiento, chispas y sonido | Claude | **Hecha** |
+| W4b | Física con Havok: objetos, empuje cinemático, impulsos, escombros, capas, ragdoll | Claude | **Hecha** |
+| W5 | Playwright: partida automática y capturas revisadas | Claude | **Hecha** (11/11) |
+| W6 | Abrir en el PC, prueba A/B/C, FPS y datos de hardware | Creador | **Siguiente** |
+| W7 | Optimizar el tamaño del bundle (importaciones por módulo de Babylon; hoy ~5 MB minificado) | Claude | Pendiente (Fase 2) |
+| W8 | Sustituir el sonido procedural por el audio engine v2 de Babylon | Claude | Pendiente (Fase 2) |
 
 ## Fase 2 (preparada, se adaptará a la web)
 - Envolver datos en ScriptableObjects (`CharacterAsset`) y editor de acciones.

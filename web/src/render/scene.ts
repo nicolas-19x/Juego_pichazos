@@ -1,0 +1,146 @@
+/**
+ * Escena del graybox: arena, luces, sombras, post-proceso y niveles de calidad.
+ * Escena diestra (useRightHandedSystem) por compatibilidad futura de ragdolls con glTF.
+ */
+import {
+  Color3, Color4, DefaultRenderingPipeline, DirectionalLight, GlowLayer, HemisphericLight, ImageProcessingConfiguration,
+  MeshBuilder, Scene, ShadowGenerator, StandardMaterial, Vector3, type AbstractEngine, type Camera, type Mesh,
+} from "@babylonjs/core";
+
+export type QualityLevel = "bajo" | "medio" | "alto";
+
+export interface SceneBundle {
+  scene: Scene;
+  shadows: ShadowGenerator | null;
+  glow: GlowLayer;
+  pipeline: DefaultRenderingPipeline | null;
+}
+
+export function createScene(engine: AbstractEngine): Scene {
+  const scene = new Scene(engine);
+  scene.useRightHandedSystem = true;
+  scene.clearColor = new Color4(0.05, 0.06, 0.09, 1);
+  scene.ambientColor = new Color3(0.25, 0.27, 0.32);
+  scene.skipPointerMovePicking = true; // no usamos ratón en combate
+  scene.fogMode = Scene.FOGMODE_EXP2;
+  scene.fogDensity = 0.012;
+  scene.fogColor = new Color3(0.05, 0.06, 0.09);
+  return scene;
+}
+
+export function setupLighting(scene: Scene, camera: Camera, quality: QualityLevel): SceneBundle {
+  const hemi = new HemisphericLight("hemi", new Vector3(0, 1, 0), scene);
+  hemi.intensity = 0.55;
+  hemi.diffuse = new Color3(0.75, 0.8, 0.95);
+  hemi.groundColor = new Color3(0.18, 0.16, 0.2);
+
+  const sun = new DirectionalLight("sun", new Vector3(-0.45, -1, 0.35), scene);
+  sun.position = new Vector3(10, 18, -8);
+  sun.intensity = 1.6;
+  sun.diffuse = new Color3(1, 0.95, 0.88);
+
+  let shadows: ShadowGenerator | null = null;
+  if (quality !== "bajo") {
+    shadows = new ShadowGenerator(quality === "alto" ? 2048 : 1024, sun);
+    shadows.usePercentageCloserFiltering = true;
+    shadows.bias = 0.0008;
+    shadows.normalBias = 0.02;
+    sun.shadowMinZ = 1;
+    sun.shadowMaxZ = 40;
+  }
+
+  const glow = new GlowLayer("glow", scene, { mainTextureRatio: quality === "alto" ? 0.5 : 0.35 });
+  glow.intensity = 0.7;
+
+  let pipeline: DefaultRenderingPipeline | null = null;
+  if (quality !== "bajo") {
+    pipeline = new DefaultRenderingPipeline("pipeline", true, scene, [camera]);
+    pipeline.fxaaEnabled = true;
+    pipeline.bloomEnabled = true;
+    pipeline.bloomThreshold = 0.8;
+    pipeline.bloomWeight = 0.35;
+    pipeline.bloomKernel = 48;
+    pipeline.imageProcessingEnabled = true;
+    pipeline.imageProcessing.toneMappingEnabled = true;
+    pipeline.imageProcessing.toneMappingType = ImageProcessingConfiguration.TONEMAPPING_ACES;
+    pipeline.imageProcessing.exposure = 1.05;
+    pipeline.imageProcessing.contrast = 1.15;
+    pipeline.imageProcessing.vignetteEnabled = true;
+    pipeline.imageProcessing.vignetteWeight = 1.6;
+  }
+  return { scene, shadows, glow, pipeline };
+}
+
+/** Arena circular con muro bajo, anillos de distancia y pilares de referencia (visual). */
+export function buildArenaVisual(scene: Scene, radius: number, shadows: ShadowGenerator | null): Mesh[] {
+  const occluders: Mesh[] = [];
+  const floorMat = new StandardMaterial("floor", scene);
+  floorMat.diffuseColor = new Color3(0.2, 0.21, 0.25);
+  floorMat.specularColor = new Color3(0.08, 0.08, 0.1);
+  const floor = MeshBuilder.CreateCylinder("floor", { diameter: radius * 2, height: 0.1, tessellation: 64 }, scene);
+  floor.position.y = -0.05;
+  floor.material = floorMat;
+  floor.receiveShadows = true;
+
+  // Suelo exterior: evita ver el borde de la arena contra el vacío cuando la cámara queda fuera del muro.
+  const outerMat = new StandardMaterial("outer", scene);
+  outerMat.diffuseColor = new Color3(0.08, 0.085, 0.1);
+  outerMat.specularColor = Color3.Black();
+  const outer = MeshBuilder.CreateGround("outerGround", { width: 120, height: 120 }, scene);
+  outer.position.y = -0.11;
+  outer.material = outerMat;
+  outer.receiveShadows = true;
+
+  const ringMat = new StandardMaterial("ring", scene);
+  ringMat.diffuseColor = new Color3(0.3, 0.32, 0.38);
+  ringMat.emissiveColor = new Color3(0.04, 0.05, 0.07);
+  for (let r = 2; r < radius; r += 2) {
+    const ring = MeshBuilder.CreateTorus(`ring${r}`, { diameter: r * 2, thickness: 0.035, tessellation: 64 }, scene);
+    ring.position.y = 0.005;
+    ring.scaling.y = 0.1;
+    ring.material = ringMat;
+  }
+  // Línea central de referencia.
+  const lineMat = new StandardMaterial("line", scene);
+  lineMat.emissiveColor = new Color3(0.12, 0.14, 0.2);
+  lineMat.diffuseColor = Color3.Black();
+  const line = MeshBuilder.CreateBox("centerLine", { width: radius * 1.6, height: 0.004, depth: 0.04 }, scene);
+  line.position.y = 0.006;
+  line.material = lineMat;
+
+  const wallMatA = new StandardMaterial("wallA", scene);
+  wallMatA.diffuseColor = new Color3(0.33, 0.35, 0.42);
+  const wallMatB = new StandardMaterial("wallB", scene);
+  wallMatB.diffuseColor = new Color3(0.28, 0.3, 0.37);
+  const trimMat = new StandardMaterial("trim", scene);
+  trimMat.emissiveColor = new Color3(0.25, 0.55, 0.9);
+  trimMat.diffuseColor = Color3.Black();
+  const segments = 32;
+  const r = radius + 0.25;
+  for (let i = 0; i < segments; i++) {
+    const a = (i * Math.PI * 2) / segments;
+    const wall = MeshBuilder.CreateBox(`wall${i}`, { width: (2 * Math.PI * r) / segments + 0.05, height: 1, depth: 0.3 }, scene);
+    wall.position.set(Math.sin(a) * r, 0.5, Math.cos(a) * r);
+    wall.rotation.y = a;
+    wall.material = i % 2 === 0 ? wallMatA : wallMatB;
+    wall.receiveShadows = true;
+    occluders.push(wall);
+    const trim = MeshBuilder.CreateBox(`trim${i}`, { width: (2 * Math.PI * r) / segments + 0.05, height: 0.05, depth: 0.32 }, scene);
+    trim.position.set(Math.sin(a) * r, 1.02, Math.cos(a) * r);
+    trim.rotation.y = a;
+    trim.material = trimMat;
+    occluders.push(trim);
+  }
+
+  const pillarMat = new StandardMaterial("pillar", scene);
+  pillarMat.diffuseColor = new Color3(0.42, 0.4, 0.5);
+  for (let i = 0; i < 6; i++) {
+    const a = (i * Math.PI * 2) / 6 + 0.3;
+    const p = MeshBuilder.CreateCylinder(`pillar${i}`, { diameter: 0.8, height: 5, tessellation: 20 }, scene);
+    p.position.set(Math.sin(a) * (radius + 3), 2.5, Math.cos(a) * (radius + 3));
+    p.material = pillarMat;
+    shadows?.addShadowCaster(p);
+    occluders.push(p);
+  }
+  return occluders;
+}

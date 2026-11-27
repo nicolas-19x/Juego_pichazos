@@ -1,0 +1,112 @@
+/**
+ * Sonido procedural del graybox con Web Audio (sin archivos ni licencias de terceros).
+ * Se desbloquea con la primera pulsación, como exigen los navegadores.
+ * En la Fase 2 se sustituye por el audio engine v2 de Babylon con clips propios.
+ */
+import { HitIntensity } from "../sim/data";
+
+export class Sfx {
+  private ctx: AudioContext | null = null;
+  private master: GainNode | null = null;
+  private readonly buffers = new Map<string, AudioBuffer>();
+  private lastPlay = new Map<string, number>();
+  volume = 0.5;
+
+  unlock(): void {
+    if (this.ctx) {
+      if (this.ctx.state === "suspended") void this.ctx.resume();
+      return;
+    }
+    const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    if (!Ctx) return;
+    this.ctx = new Ctx();
+    this.master = this.ctx.createGain();
+    this.master.gain.value = this.volume;
+    this.master.connect(this.ctx.destination);
+    this.build();
+  }
+
+  private make(seconds: number, fn: (t: number, env: number, rnd: () => number) => number): AudioBuffer {
+    const ctx = this.ctx!;
+    const n = Math.max(1, Math.floor(seconds * ctx.sampleRate));
+    const buf = ctx.createBuffer(1, n, ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    let seed = 1234567;
+    const rnd = () => ((seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff) * 2 - 1;
+    for (let i = 0; i < n; i++) data[i] = Math.max(-1, Math.min(1, fn(i / ctx.sampleRate, 1 - i / n, rnd)));
+    return buf;
+  }
+
+  private build(): void {
+    const hit = (dur: number, freq: number, gain: number, crunch = false) =>
+      this.make(dur, (t, env, rnd) => {
+        const body = Math.sin(2 * Math.PI * freq * t * (1 - (0.5 * t) / dur));
+        let s = (rnd() * 0.6 + body * 0.7) * env * env;
+        if (crunch) s = Math.sign(s) * Math.sqrt(Math.abs(s)) * 0.8;
+        return s * gain;
+      });
+    const tone = (dur: number, freq: number, gain: number, noise: number, harm = 0) =>
+      this.make(dur, (t, env, rnd) => {
+        let s = Math.sin(2 * Math.PI * freq * t);
+        if (harm) s = s * 0.6 + Math.sin(2 * Math.PI * harm * t) * 0.4;
+        return (s + rnd() * noise) * env * gain;
+      });
+    let last = 0;
+    this.buffers.set("leve", hit(0.07, 900, 0.55));
+    this.buffers.set("media", hit(0.1, 600, 0.7));
+    this.buffers.set("fuerte", hit(0.16, 320, 0.9));
+    this.buffers.set("definitiva", hit(0.35, 140, 1));
+    this.buffers.set("bloqueo", tone(0.06, 1800, 0.35, 0.4));
+    this.buffers.set("contra", tone(0.25, 1320, 0.5, 0, 1980));
+    this.buffers.set("quiebre", hit(0.22, 220, 0.9, true));
+    this.buffers.set("armadura", tone(0.12, 260, 0.6, 0.2));
+    this.buffers.set("accion", this.make(0.09, (_t, env, rnd) => ((last = last + (rnd() - last) * 0.15), last * Math.sin(Math.PI * (1 - env)) * 0.6)));
+    this.buffers.set("golpeSeco", hit(0.12, 120, 0.5, true));
+    let phase = 0;
+    this.buffers.set("resonancia", this.make(0.6, (t, env) => {
+      phase += (2 * Math.PI * (200 + (700 * t) / 0.6)) / this.ctx!.sampleRate;
+      return Math.sin(phase) * Math.sin(Math.PI * (1 - env)) * 0.45;
+    }));
+    this.buffers.set("ronda", tone(0.4, 660, 0.4, 0, 990));
+  }
+
+  play(key: string, volume = 1, pitch = 1): void {
+    if (!this.ctx || !this.master) return;
+    const buf = this.buffers.get(key);
+    if (!buf) return;
+    // Límite de voces simple: no repetir el mismo sonido más de una vez cada 25 ms.
+    const now = this.ctx.currentTime;
+    if (now - (this.lastPlay.get(key) ?? -1) < 0.025) return;
+    this.lastPlay.set(key, now);
+    const src = this.ctx.createBufferSource();
+    src.buffer = buf;
+    src.playbackRate.value = pitch;
+    const g = this.ctx.createGain();
+    g.gain.value = volume;
+    src.connect(g).connect(this.master);
+    src.start();
+  }
+
+  hit(outcome: string, intensity: HitIntensity): void {
+    const jitter = 0.95 + Math.random() * 0.1;
+    switch (outcome) {
+      case "Hit":
+        this.play(["leve", "media", "fuerte", "definitiva"][intensity] ?? "media", 1, jitter);
+        break;
+      case "Blocked":
+        this.play("bloqueo", 0.9, jitter);
+        break;
+      case "Parried":
+        this.play("contra");
+        break;
+      case "Armored":
+        this.play("armadura", 0.9);
+        break;
+      case "GuardBreak":
+        this.play("quiebre");
+        break;
+      default:
+        break;
+    }
+  }
+}

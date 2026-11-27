@@ -110,6 +110,8 @@ namespace Umbral.Combat
                     // Los luchadores terminan sus animaciones (caídas, recuperación) pero no hay combate.
                     AdvanceFighter(Fighters[0]);
                     AdvanceFighter(Fighters[1]);
+                    ClampToArena(Fighters[0]);
+                    ClampToArena(Fighters[1]);
                     if (--_phaseTimer <= 0)
                     {
                         if (MatchWinner >= 0 || RoundNumber >= Rules.MaxRounds)
@@ -1191,6 +1193,9 @@ namespace Umbral.Combat
                 var o = Opponent(f);
                 var back = (o.Position - f.Position).Normalized;
                 o.Position += back * overflow;
+                float oMax = Rules.ArenaRadius - o.Def.BodyRadius;
+                float oLen = o.Position.Length;
+                if (oLen > oMax) o.Position = o.Position * (oMax / oLen);
             }
         }
 

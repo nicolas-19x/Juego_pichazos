@@ -1,5 +1,11 @@
 # QA_TEST_PLAN — Plan de pruebas
 
+## 0. Versión web (vigente)
+- **Simulación:** `cd web && npm test`. 58 tests de Vitest, port 1:1 de los de C#. Último resultado: 58/58 (27-nov-2026).
+- **e2e con Playwright:** `npm run build && npm run e2e`. Arranca el juego, juega CPU contra CPU y comprueba 11 puntos: arranque, impactos, escombros, K.O. con ragdoll, impulsos, objetos desplazados, choques contra el muro, cámaras, entrenamiento, teclado y consola sin errores. Guarda capturas en `web/tests/e2e/out/`. Último resultado: 11/11.
+- **Teclas de la prueba de cámara en la web:** 1/2/3 (en lugar de F1/F2/F3); 9 descarga la telemetría.
+- El resto de este documento describe la versión Unity (archivada); los protocolos de §3 y §4 se mantienen.
+
 ## 1. Pruebas automáticas (simulación de combate)
 
 58 tests NUnit en `Umbral/Assets/_Umbral/Tests/EditMode/`. Se ejecutan de dos formas:
