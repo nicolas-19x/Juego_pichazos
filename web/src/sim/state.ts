@@ -18,6 +18,23 @@ export function defaultRules() {
     liberationInvuln: 20, liberationPushDistance: 2.5, liberationStun: 16,
     pushbackTicks: 6, chordLeniencyTicks: 2,
     counterHitDamage: 1.15, counterHitStun: 6,
+    // ---- Combate v2 (docs/COMBATE_V2.md). Hipótesis de prototipo.
+    // Estructura (Sifu): los golpes limpios, las contras y las esquivas perfectas también la bajan.
+    hitStructureRatio: 0.7, parryStructureDamage: 30, perfectDodgeStructure: 20, structureRegenLowHealth: 0.35,
+    // Remate con la Estructura rota.
+    remateRange: 2.0,
+    // Respuesta tras una contra o esquiva perfecta.
+    responseWindow: 24,
+    // Golpe a tiempo (NICO): ticks alrededor del final del activo del golpe anterior.
+    beatEarly: 1, beatLate: 5, beatPressFresh: 4, beatDamage: 1.2, beatStructure: 1.5,
+    // Especial potenciado (EX) al cancelar tras conectar.
+    exCost: 100, exDamage: 1.35, exStructure: 1.6,
+    // Rutas por situación.
+    pauseMin: 5, pauseExtra: 10, wallDistance: 1.3, wallHitstun: 10,
+    // Recurso de firma (Calor / Gracia) y estado potenciado.
+    gaugeMax: 100, burnDamage: 1.15, burnStructure: 1.3, echoDelay: 10, echoRatio: 0.4,
+    // Rango de estilo (D, C, B, A, S, SS, SSS).
+    styleRanks: [0, 80, 180, 320, 480, 660, 860], styleMax: 1000, styleIdleTicks: 120, styleDecay: 1.5, styleHitPenalty: 0.65,
     roundTicks: 99 * 60, roundsToWin: 2, maxRounds: 5, roundIntroTicks: 60, intermissionTicks: 120,
     arenaRadius: 8, startSeparation: 4,
   };
@@ -40,7 +57,10 @@ export const defaultConfig = (over: Partial<MatchConfig> = {}): MatchConfig => (
 
 export type CombatEventType =
   | "ActionStarted" | "HitResolved" | "ProjectileSpawned" | "ProjectileClash" | "ResonanceStarted" | "ResonanceEnded"
-  | "Liberation" | "GuardBroken" | "Knockdown" | "ComboCapReached" | "RoundStarted" | "FightStarted" | "RoundEnded" | "MatchEnded";
+  | "Liberation" | "GuardBroken" | "Knockdown" | "ComboCapReached" | "RoundStarted" | "FightStarted" | "RoundEnded" | "MatchEnded"
+  // v2
+  | "PerfectDodge" | "Response" | "Beat" | "ExStarted" | "StructureBroken" | "RemateStarted" | "BurstStarted" | "BurstEnded"
+  | "EchoHit" | "StyleRank" | "WallSplat";
 
 export type HitOutcome = "None" | "Hit" | "Blocked" | "Parried" | "Armored" | "Dodged" | "GuardBreak";
 
@@ -61,12 +81,18 @@ export interface CombatEvent {
   point: Vec3;
   direction: Vec2;
   winner: number;
+  /** v2: golpe potenciado (EX), golpe a tiempo, reacción del rival y rango de estilo. */
+  ex: boolean;
+  beat: boolean;
+  reaction: string;
+  rank: number;
 }
 
 export function makeEvent(partial: Partial<CombatEvent> & { type: CombatEventType }): CombatEvent {
   return {
     tick: 0, attacker: -1, defender: -1, outcome: "None", intensity: HitIntensity.Leve, damage: 0, comboHits: 0,
-    fromProjectile: false, counterHit: false, point: { x: 0, y: 0, z: 0 }, direction: Vec2.zero, winner: -1, ...partial,
+    fromProjectile: false, counterHit: false, point: { x: 0, y: 0, z: 0 }, direction: Vec2.zero, winner: -1,
+    ex: false, beat: false, reaction: "", rank: 0, ...partial,
   };
 }
 
@@ -121,6 +147,23 @@ export class Fighter {
   comboDamage = 0;
   comboCapped = false;
 
+  // ---- v2
+  /** Recurso de firma (Calor / Gracia) y estado potenciado (Pala ardiente / Eco dorado). */
+  gauge = 0;
+  burstTicks = 0;
+  /** Ventana para la respuesta tras contra o esquiva perfecta. */
+  responseTicks = 0;
+  /** La acción en curso es un golpe a tiempo / un especial potenciado. */
+  beatAction = false;
+  exAction = false;
+  /** Rango de estilo. */
+  styleScore = 0;
+  styleRank = 0;
+  styleIdle = 0;
+  readonly recentActions: string[] = [];
+  /** Golpes de eco pendientes (ARIANA con Eco dorado). */
+  readonly echoes: { tick: number; damage: number; structure: number; point: Vec3 }[] = [];
+
   readonly buffer = new InputBuffer();
   lastInput: InputFrame = emptyInput();
 
@@ -171,4 +214,5 @@ export interface Projectile {
   ticksLeft: number;
   dodgeEventSent: boolean;
   dead: boolean;
+  ex: boolean;
 }

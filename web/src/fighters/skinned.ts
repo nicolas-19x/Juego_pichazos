@@ -9,7 +9,7 @@
  * (fruncido del corpiño), lentejuelas que centellean y gemas de la tiara que brillan.
  */
 import {
-  Bone, Color3, DynamicTexture, Matrix, Mesh, MeshBuilder, Scene, Skeleton, StandardMaterial, Texture, TransformNode, Vector3, VertexBuffer, VertexData,
+  Bone, Color3, DynamicTexture, Matrix, Mesh, MeshBuilder, Quaternion, Scene, Skeleton, StandardMaterial, Texture, TransformNode, Vector3, VertexBuffer, VertexData,
   type ShadowGenerator,
 } from "@babylonjs/core";
 import binUrl from "../assets/nico/nico.bin?url";
@@ -278,6 +278,13 @@ export class SkinnedRig {
   joints: Joints | null = null;
   private readonly skeleton: Skeleton;
   private readonly bones: Bone[];
+  private readonly bindMatrices: Matrix[];
+  private readonly scene: Scene;
+  /** Imágenes residuales (ecos de luz / estelas de velocidad) que se desvanecen. */
+  private readonly ghosts: { root: TransformNode; meshes: Mesh[]; skel: Skeleton; mat: StandardMaterial; life: number; maxLife: number; alpha: number }[] = [];
+  /** Estado potenciado (Pala ardiente / Eco dorado) y especial EX en curso: suben el brillo de arma y manos. */
+  private burst = false;
+  private ex = false;
   private readonly mats: StandardMaterial[] = [];
   private readonly baseEmissive: Color3[] = [];
   private readonly matrices: Matrix[];
@@ -315,6 +322,8 @@ export class SkinnedRig {
     // En la pose de referencia los miembros están casi rectos: se usa el plano de flexión natural.
     boneMatrices(bindJoints(asset), { armL: null, armR: null, legL: null, legR: null }, bind, true);
     this.bones = names.map((n, i) => new Bone(n, this.skeleton, null, bind[i], null, bind[i], i));
+    this.bindMatrices = bind;
+    this.scene = scene;
 
     for (const md of asset.meshes) {
       const mesh = new Mesh(md.name, scene);
@@ -563,11 +572,85 @@ export class SkinnedRig {
 
   /** Energía de la raqueta: fuego al golpear, carga en la anticipación, rayo con la Resonancia. */
   updateWeapon(dt: number, resonance: boolean): void {
+    this.updateGhosts(dt);
     if (!this.paddle) return;
     const fire = new Color3(1, 0.42, 0.08);
     const bolt = new Color3(0.35, 0.85, 1);
-    const target = this.weaponState === "strike" ? 1 : this.weaponState === "windup" ? 0.5 : resonance ? 0.45 : 0;
-    this.paddle.update(dt, target, resonance ? bolt : fire);
+    const flicker = 0.85 + 0.15 * Math.sin(this.time * 31);
+    let target = this.weaponState === "strike" ? 1 : this.weaponState === "windup" ? 0.5 : resonance ? 0.45 : 0;
+    // Pala ardiente: la raqueta arde todo el rato; en EX, a tope.
+    if (this.burst) target = Math.max(target, 0.75 * flicker);
+    if (this.ex) target = 1;
+    this.paddle.update(dt, target, resonance && !this.burst ? bolt : fire);
+  }
+
+  /** Estado potenciado y EX (lo fija la vista desde la simulación). */
+  setPowerState(burst: boolean, ex: boolean): void {
+    this.burst = burst;
+    this.ex = ex;
+    if (this.orbs && (burst || ex)) {
+      this.magicTarget = { L: Math.max(this.magicTarget.L, ex ? 1 : 0.5), R: Math.max(this.magicTarget.R, ex ? 1 : 0.5) };
+    }
+  }
+
+  /**
+   * Imagen residual: copia translúcida del cuerpo en la pose de este instante (huesos congelados) que se
+   * desvanece. Comparte la geometría (no se duplican vértices); solo el esqueleto se copia.
+   */
+  spawnGhost(color: Color3, life = 0.4, alpha = 0.22): void {
+    if (this.ghosts.length >= 4) this.disposeGhost(0);
+    const skel = new Skeleton("ghostSkel", "ghostSkel", this.scene);
+    this.bones.forEach((b, i) => new Bone(b.name, skel, null, b.getLocalMatrix().clone(), null, this.bindMatrices[i], i));
+    const root = new TransformNode("ghost", this.scene);
+    this.root.computeWorldMatrix(true);
+    const wm = this.root.getWorldMatrix();
+    const scale = new Vector3();
+    const rot = new Quaternion();
+    const pos = new Vector3();
+    wm.decompose(scale, rot, pos);
+    root.position.copyFrom(pos);
+    root.rotationQuaternion = rot;
+    root.scaling.copyFrom(scale);
+    const mat = new StandardMaterial("ghostMat", this.scene);
+    mat.disableLighting = true;
+    mat.emissiveColor = color.scale(0.8);
+    mat.alpha = alpha;
+    mat.backFaceCulling = false;
+    mat.alphaMode = 1;
+    const meshes: Mesh[] = [];
+    const glow = this.scene.effectLayers?.find((l) => l.getClassName() === "GlowLayer") as { addExcludedMesh?: (m: Mesh) => void } | undefined;
+    for (const m of this.allMeshes) {
+      if (m.getTotalVertices() < 500) continue; // sin joyas ni zapatos
+      const g = m.clone(`${m.name}_ghost`, root, true) as Mesh;
+      g.skeleton = skel;
+      g.material = mat;
+      g.renderOutline = false;
+      g.isPickable = false;
+      g.alwaysSelectAsActiveMesh = true;
+      // Sin capa de brillo: el eco es una silueta translúcida, no un foco que tape al personaje.
+      glow?.addExcludedMesh?.(g);
+      meshes.push(g);
+    }
+    this.ghosts.push({ root, meshes, skel, mat, life, maxLife: life, alpha });
+  }
+
+  private updateGhosts(dt: number): void {
+    for (let i = this.ghosts.length - 1; i >= 0; i--) {
+      const g = this.ghosts[i];
+      g.life -= dt;
+      const t = Math.max(0, g.life / g.maxLife);
+      g.mat.alpha = g.alpha * t * t;
+      if (g.life <= 0) this.disposeGhost(i);
+    }
+  }
+
+  private disposeGhost(i: number): void {
+    const g = this.ghosts[i];
+    for (const m of g.meshes) m.dispose();
+    g.skel.dispose();
+    g.mat.dispose();
+    g.root.dispose();
+    this.ghosts.splice(i, 1);
   }
 
   tint(emissive: Color3): void {
@@ -616,6 +699,7 @@ export class SkinnedRig {
   }
 
   dispose(): void {
+    while (this.ghosts.length) this.disposeGhost(0);
     this.paddle?.dispose();
     this.orbs?.L.dispose();
     this.orbs?.R.dispose();

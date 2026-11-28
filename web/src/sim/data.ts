@@ -28,15 +28,31 @@ export interface ProjectileSpec {
   spawnForward: number;
 }
 
+/**
+ * Condición de situación de una ruta de combo (v2): la misma entrada da otra continuación según
+ * el momento o el estado del rival. Sin condición, la ruta vale siempre (como antes).
+ * - pausa: el botón llega tras una breve espera al final del golpe.
+ * - aire: el rival está en el aire.  - muro: el rival está contra el muro.  - roto: Estructura rota.
+ */
+export type RouteWhen = "pausa" | "aire" | "muro" | "roto";
+
 export interface CancelRoute {
   button: Buttons;
   actionId: string;
   direction: DirectionSlot;
   anyDirection: boolean;
+  when?: RouteWhen;
 }
 
 export const route = (button: Buttons, actionId: string, direction: DirectionSlot = "Neutral", anyDirection = true): CancelRoute =>
   ({ button, actionId, direction, anyDirection });
+
+/** Ruta que solo vale en una situación concreta (cualquier dirección). */
+export const routeWhen = (button: Buttons, actionId: string, when: RouteWhen): CancelRoute =>
+  ({ button, actionId, direction: "Neutral", anyDirection: true, when });
+
+/** Reacción del rival al recibir el golpe (presentación). "auto" la deduce de la intensidad y la altura. */
+export type ReactionKind = "auto" | "leve" | "media" | "fuerte" | "giro" | "bajo";
 
 export interface ActionDefinition {
   id: string;
@@ -73,6 +89,13 @@ export interface ActionDefinition {
   cancelGrace: number;
   cancelInto: CancelRoute[];
   projectile: ProjectileSpec | null;
+  /** Daño a la Estructura del rival al golpear limpio (v2). -1 = 70 % del daño a la guardia. */
+  structureDamage: number;
+  reaction: ReactionKind;
+  /** Velocidad vertical que aplica el ÚLTIMO impacto de una acción multi-impacto (Remates). */
+  finalLaunch: number;
+  /** Invulnerable mientras dura (Remates). */
+  invulnerable: boolean;
 }
 
 const ACTION_DEFAULTS: Omit<ActionDefinition, "id" | "displayName" | "family"> = {
@@ -85,6 +108,7 @@ const ACTION_DEFAULTS: Omit<ActionDefinition, "id" | "displayName" | "family"> =
   tracking: false, isBreak: false, armorHits: 0, lungeDistance: 0, moveDistance: 0, activatesResonanceOnHit: false,
   energyCost: 0, energyGainOnHit: 20, energyGainOnBlock: 8,
   cancelGrace: 8, cancelInto: [], projectile: null,
+  structureDamage: -1, reaction: "auto", finalLaunch: 0, invulnerable: false,
 };
 
 type ActionInit = Pick<ActionDefinition, "id" | "displayName" | "family"> &
@@ -115,6 +139,26 @@ export function hitIndexAt(a: ActionDefinition, t: number): number {
 
 /** Rasgo propio que se potencia durante la Resonancia. */
 export type ResonanceTrait = "ContrasAmplias" | "ArmaduraPesada";
+
+/**
+ * Firma de estilo de un personaje (v2). La mecánica es una estrategia de la simulación:
+ * - ritmo (NICO): encadenar justo al final del golpe anterior da un golpe a tiempo; carga Calor.
+ * - eco (ARIANA): la defensa perfecta carga Gracia; con Gracia llena, cada golpe se repite en eco.
+ */
+export interface StyleKit {
+  kind: "ritmo" | "eco";
+  gaugeName: string;
+  burstName: string;
+  /** Duración del estado potenciado al llenar el recurso. */
+  burstTicks: number;
+  /** Acción de respuesta tras una contra o una esquiva perfecta. */
+  responseId: string;
+  /** Remate con la Estructura del rival rota. */
+  remateId: string;
+  /** Ventana de esquiva perfecta (ticks desde el inicio de la esquiva) y aturdimiento que provoca. */
+  perfectDodgeWindow: number;
+  perfectDodgeStun: number;
+}
 
 export interface MoveBinding {
   button: Buttons;
@@ -151,6 +195,7 @@ export interface CharacterDefinition {
   descargaId: string;
   definitivaId: string;
   impulsoId: string;
+  style: StyleKit | null;
 }
 
 const CHARACTER_DEFAULTS = {
@@ -160,6 +205,7 @@ const CHARACTER_DEFAULTS = {
   backstepTicks: 20, backstepDistance: 1.6,
   maxFirmeza: 100, parryWindow: 5, parryWhiffRecovery: 16, parryStunOnAttacker: 28,
   resonanceSafeTicks: 300, resonanceRiskyTicks: 600,
+  style: null,
 };
 
 type CharacterInit = Pick<CharacterDefinition, "id" | "displayName" | "trait" | "resonanceActivationId" | "descargaId" | "definitivaId" | "impulsoId"> &

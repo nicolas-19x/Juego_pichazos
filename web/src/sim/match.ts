@@ -7,7 +7,7 @@
 import { Btn, TICK_SECONDS, isHeld, type Buttons, type InputFrame } from "./core";
 import {
   HitIntensity, firstActiveTick, getAction, hasHitbox, hitIndexAt, isActiveAt, isProjectile, lastActiveTick,
-  resolveMove, totalTicks, type ActionDefinition, type CharacterDefinition, type DirectionSlot,
+  resolveMove, totalTicks, type ActionDefinition, type CancelRoute, type CharacterDefinition, type DirectionSlot,
 } from "./data";
 import { Vec2, clamp, vec3FromGround, type Vec3 } from "./math";
 import { CombatTelemetry } from "./telemetry";
@@ -143,6 +143,7 @@ export class MatchSimulation {
     this.advanceFighter(f1);
     this.advanceProjectiles();
     this.resolveCombat();
+    this.resolveEchoes();
     this.separateBodies();
     this.clampToArena(f0);
     this.clampToArena(f1);
@@ -187,6 +188,12 @@ export class MatchSimulation {
     f.liberationUsed = false;
     f.pushTicks = 0;
     f.invulnTicks = 0;
+    f.gauge = 0;
+    f.burstTicks = 0;
+    f.responseTicks = 0;
+    f.echoes.length = 0;
+    f.styleScore = 0;
+    f.styleRank = 0;
     f.buffer.clear();
     this.toNeutral(f);
   }
@@ -271,11 +278,29 @@ export class MatchSimulation {
 
     if (f.state === "Action") {
       if (this.tryChordUpgrade(f)) return;
+      if (f.actionConnected && this.tryRemate(f)) return;
       this.tryCancel(f, dir);
       return;
     }
 
+    // v2: la respuesta cancela también la propia esquiva o paso atrás (contraataque inmediato).
+    const canRespond = f.isActionable || f.state === "Dodge" || f.state === "Backstep";
+    if (!canRespond) return;
+    if (f.responseTicks > 0 && f.def.style) {
+      const b = f.buffer.has(Btn.Rapida, t) ? Btn.Rapida : f.buffer.has(Btn.Fuerte, t) ? Btn.Fuerte : 0;
+      const resp = b ? getAction(f.def, f.def.style.responseId) : undefined;
+      if (resp) {
+        f.buffer.consume(b);
+        f.responseTicks = 0;
+        if (f.state === "Guard") this.toNeutral(f);
+        this.startAction(f, resp, false);
+        this.emit(makeEvent({ type: "Response", attacker: f.index, defender: 1 - f.index, actionId: resp.id, point: vec3FromGround(f.position, 1.2) }));
+        return;
+      }
+    }
     if (!f.isActionable) return;
+    // Remate con la Estructura del rival rota (Fuerte cerca).
+    if (this.tryRemate(f)) return;
 
     // 1) Acordes de sistema.
     if (f.buffer.hasChord(Btn.Fuerte, Btn.Poder, t)) {
@@ -382,7 +407,8 @@ export class MatchSimulation {
   private tryCancel(f: Fighter, dir: DirectionSlot): void {
     const a = f.action;
     if (!a || !f.actionConnected) return;
-    if (f.actionTick < firstActiveTick(a) || f.actionTick > lastActiveTick(a) + a.cancelGrace) return;
+    const pauseRoutes = a.cancelInto.some((r) => r.when === "pausa");
+    if (f.actionTick < firstActiveTick(a) || f.actionTick > lastActiveTick(a) + a.cancelGrace + (pauseRoutes ? this.rules.pauseExtra : 0)) return;
     const t = this.simTick;
 
     // En Resonancia, cualquier acción que conecte puede cancelarse en Descarga/Definitiva.
@@ -399,15 +425,70 @@ export class MatchSimulation {
       if (!f.buffer.has(b, t)) continue;
       const target = this.findRoute(f, a, b, dir, true) ?? this.findRoute(f, a, b, dir, false);
       if (!target) continue;
+      // Golpe a tiempo (ritmo): la cadena sigue justo al final del activo y el botón es reciente.
+      const R = this.rules;
+      const last = lastActiveTick(a);
+      const beat = f.def.style?.kind === "ritmo" && f.actionTick >= last - R.beatEarly && f.actionTick <= last + R.beatLate && t - f.buffer.pressedAt(b) <= R.beatPressFresh;
       f.buffer.consume(b);
+      // Especial potenciado (EX): cancelar en un especial tras conectar, con un segmento de energía.
+      const ex = b === Btn.Poder && target.role === "Ninguno" && f.energy >= R.exCost + target.energyCost;
       this.startAction(f, target, true);
+      if (ex) {
+        if (!this.config.trainingInfiniteEnergy) f.energy -= R.exCost;
+        f.exAction = true;
+        this.addStyle(f, 25);
+        this.emit(makeEvent({ type: "ExStarted", attacker: f.index, defender: 1 - f.index, actionId: target.id, point: vec3FromGround(f.position, 1.2), ex: true }));
+      }
+      if (beat) {
+        f.beatAction = true;
+        this.emit(makeEvent({ type: "Beat", attacker: f.index, defender: 1 - f.index, actionId: target.id, point: vec3FromGround(f.position, 1.2), beat: true }));
+      }
       return;
     }
   }
 
+  /** Remate: Fuerte cerca de un rival con la Estructura rota (desde neutral o cancelando un golpe que conectó). */
+  private tryRemate(f: Fighter): boolean {
+    const st = f.def.style;
+    const o = this.opponent(f);
+    if (!st || o.state !== "GuardBroken" || Vec2.distance(f.position, o.position) > this.rules.remateRange) return false;
+    if (!f.buffer.has(Btn.Fuerte, this.simTick)) return false;
+    const rem = getAction(f.def, st.remateId);
+    if (!rem) return false;
+    f.buffer.consume(Btn.Fuerte);
+    this.startAction(f, rem, false);
+    f.invulnTicks = Math.max(f.invulnTicks, totalTicks(rem));
+    this.addStyle(f, 60);
+    this.emit(makeEvent({ type: "RemateStarted", attacker: f.index, defender: o.index, actionId: rem.id, point: vec3FromGround(o.position, 1.2), intensity: HitIntensity.Definitiva }));
+    return true;
+  }
+
+  /** ¿Se cumple la condición de situación de una ruta? */
+  private routeAllowed(f: Fighter, from: ActionDefinition, r: CancelRoute): boolean {
+    const o = this.opponent(f);
+    switch (r.when) {
+      case undefined:
+        return true;
+      case "pausa":
+        return f.actionTick > lastActiveTick(from) + this.rules.pauseMin;
+      case "aire":
+        return o.state === "Airborne";
+      case "muro":
+        return o.position.length > this.rules.arenaRadius - this.rules.wallDistance;
+      case "roto":
+        return o.state === "GuardBroken";
+    }
+  }
+
   private findRoute(f: Fighter, from: ActionDefinition, b: Buttons, dir: DirectionSlot, specificOnly: boolean): ActionDefinition | undefined {
-    for (const r of from.cancelInto) {
+    // Las rutas de situación (pausa, aire, muro, roto) tienen prioridad sobre las normales.
+    const routes = [...from.cancelInto.filter((r) => r.when), ...from.cancelInto.filter((r) => !r.when)];
+    // Sin pausa, solo valen las rutas normales dentro de su ventana habitual.
+    const late = f.actionTick > lastActiveTick(from) + from.cancelGrace;
+    for (const r of routes) {
       if (r.button !== b) continue;
+      if (!this.routeAllowed(f, from, r)) continue;
+      if (late && r.when !== "pausa") continue;
       if (specificOnly ? r.anyDirection || r.direction !== dir : !r.anyDirection) continue;
       const target = getAction(f.def, r.actionId);
       if (!target) continue;
@@ -431,6 +512,10 @@ export class MatchSimulation {
     f.hitMask = 0;
     f.dodgeEventSent = false;
     f.parryWindowLeft = 0;
+    f.beatAction = false;
+    f.exAction = false;
+    f.recentActions.push(a.id);
+    if (f.recentActions.length > 6) f.recentActions.shift();
 
     let armor = a.armorHits;
     if (f.resonanceActive && f.def.trait === "ArmaduraPesada" && (a.family === "Impacto" || a.family === "Comprometida")) armor += 1;
@@ -611,13 +696,13 @@ export class MatchSimulation {
     const p: Projectile = {
       id: ++this.nextProjectileId, owner: f.index, action: a,
       position: f.position.add(f.facing.scale(f.def.bodyRadius + spec.spawnForward)),
-      velocity: f.facing.scale(spec.speed), height: spec.height, radius: spec.radius, ticksLeft: spec.lifetimeTicks,
-      dodgeEventSent: false, dead: false,
+      velocity: f.facing.scale(spec.speed * (f.exAction ? 1.2 : 1)), height: spec.height, radius: spec.radius * (f.exAction ? 1.3 : 1),
+      ticksLeft: spec.lifetimeTicks, dodgeEventSent: false, dead: false, ex: f.exAction,
     };
     this.projectiles.push(p);
     this.emit(makeEvent({
       type: "ProjectileSpawned", attacker: f.index, defender: 1 - f.index, actionId: a.id,
-      point: vec3FromGround(p.position, p.height), direction: f.facing, fromProjectile: true,
+      point: vec3FromGround(p.position, p.height), direction: f.facing, fromProjectile: true, ex: p.ex,
     }));
   }
 
@@ -684,6 +769,10 @@ export class MatchSimulation {
 
   private evaluate(def: Fighter, center: Vec2, height: number, radius: number, tracking: boolean, isBreak: boolean, intensity: HitIntensity, isProj: boolean): HitOutcome {
     if (def.state === "KO" || def.isDown || def.invulnTicks > 0) return "None";
+    // v2: esquiva perfecta con el paso atrás: cuenta si el golpe habría alcanzado al empezar a retroceder
+    // (el paso ya la saca del alcance, pero el castigo al atacante se gana igual).
+    if (def.state === "Backstep" && def.def.style && !isProj && def.stateTick >= 1 && def.stateTick <= def.def.style.perfectDodgeWindow
+      && Vec2.distance(center, def.position) <= radius + def.def.bodyRadius + def.def.backstepDistance) return "Dodged";
     const horizontal = Vec2.distance(center, def.position) <= radius + def.def.bodyRadius;
     const vertical = height + radius >= def.height && height - radius <= def.height + def.def.bodyHeight;
     if (!horizontal || !vertical) return "None";
@@ -712,6 +801,17 @@ export class MatchSimulation {
       if (hit.projectile) hit.projectile.dodgeEventSent = true;
       else att.dodgeEventSent = true;
       this.emitHit(att, def, a, hit, 0);
+      // v2: esquiva perfecta (en el inicio de la esquiva): aturde al atacante, castiga su Estructura
+      // y abre la ventana de respuesta.
+      const st = def.def.style;
+      if (st && !hit.projectile && def.stateTick <= st.perfectDodgeWindow && att.state === "Action") {
+        this.setTimedState(att, "Stunned", st.perfectDodgeStun);
+        this.damageStructure(att, R.perfectDodgeStructure, def);
+        def.responseTicks = R.responseWindow;
+        this.gainGauge(def, st.kind === "eco" ? 35 : 10);
+        this.addStyle(def, 40);
+        this.emit(makeEvent({ type: "PerfectDodge", attacker: def.index, defender: att.index, actionId: a.id, point: vec3FromGround(def.position, 1.1) }));
+      }
       return;
     }
 
@@ -730,7 +830,12 @@ export class MatchSimulation {
         const scaling = def.comboHits === 0 ? 1 : Math.max(R.minComboScaling, 1 - R.comboScalingStep * def.comboHits);
         // Golpe de contra: interrumpir al rival mientras prepara o ejecuta su acción premia la lectura.
         counterHit = def.state === "Action" && def.action !== null && def.actionTick <= lastActiveTick(def.action) && def.comboHits === 0;
-        damage = roundEven(a.damage * scaling * (counterHit ? R.counterHitDamage : 1));
+        // v2: multiplicadores de golpe a tiempo, especial potenciado y Pala ardiente.
+        const isEx = hit.projectile ? hit.projectile.ex : att.exAction;
+        const beat = !hit.projectile && att.beatAction;
+        const burn = att.burstTicks > 0 && att.def.style?.kind === "ritmo";
+        const mult = (beat ? R.beatDamage : 1) * (isEx ? R.exDamage : 1) * (burn ? R.burnDamage : 1);
+        damage = roundEven(a.damage * scaling * (counterHit ? R.counterHitDamage : 1) * mult);
         def.grieta = 0; // la grieta se vuelve permanente al recibir un golpe
         def.health -= damage;
         def.comboHits++;
@@ -762,7 +867,38 @@ export class MatchSimulation {
         this.gainEnergy(def, Math.trunc(damage / 5));
         this.recoverGrieta(att);
         if (a.activatesResonanceOnHit && !att.resonanceUsed && !att.resonanceActive) this.startResonance(att, true);
-        this.addHitStop(a.hitStop);
+        this.addHitStop(a.hitStop + (isEx ? 2 : 0));
+
+        // ---- v2: Estructura, golpe al muro, impulso final de los Remates, recurso y estilo.
+        const base = a.structureDamage >= 0 ? a.structureDamage : a.guardDamage * R.hitStructureRatio;
+        const sMult = (beat ? R.beatStructure : 1) * (isEx ? R.exStructure : 1) * (burn ? R.burnStructure : 1) * (counterHit ? 1.5 : 1);
+        const st = att.def.style;
+        const isRemate = !!st && a.id === st.remateId;
+        if (st && !isRemate && def.state !== "Airborne") this.damageStructure(def, base * sMult, att);
+        if (st && def.state === "Hitstun" && a.intensity >= HitIntensity.Fuerte && def.position.length > R.arenaRadius - R.wallDistance) {
+          def.stateDuration += R.wallHitstun;
+          this.addHitStop(3);
+          this.emit(makeEvent({ type: "WallSplat", attacker: att.index, defender: def.index, actionId: a.id, point: vec3FromGround(def.position, 1.0) }));
+        }
+        if (a.finalLaunch > 0 && hit.hitIndex === a.hits - 1) {
+          def.state = "Airborne";
+          def.stateTick = 0;
+          def.verticalVelocity = a.finalLaunch;
+          def.comboLaunches = R.maxLaunchesPerCombo;
+          this.applyPush(def, push, 2.8 / def.def.weight);
+          if (isRemate) def.firmeza = def.def.maxFirmeza;
+        }
+        if (st?.kind === "ritmo") this.gainGauge(att, beat ? 16 : 6);
+        else if (st?.kind === "eco") {
+          if (!att.recentActions.slice(0, -1).includes(a.id)) this.gainGauge(att, 4);
+          if (a.id === st.responseId) this.gainGauge(att, 20);
+          if (att.burstTicks > 0 && !hit.projectile) {
+            att.echoes.push({ tick: this.simTick + R.echoDelay, damage: Math.max(1, roundEven(damage * R.echoRatio)), structure: base * 0.4, point: hit.point });
+          }
+        }
+        this.scoreHit(att, a, beat, isEx, counterHit);
+        def.styleScore *= R.styleHitPenalty;
+        def.styleRank = this.rankOf(def.styleScore);
         break;
       }
       case "Blocked": {
@@ -792,6 +928,13 @@ export class MatchSimulation {
         this.gainEnergy(def, R.energyOnParry);
         if (def.resonanceActive && def.def.trait === "ContrasAmplias") def.firmeza = def.def.maxFirmeza;
         this.addHitStop(8);
+        // v2: la contra castiga la Estructura del atacante y abre la respuesta.
+        if (def.def.style) {
+          def.responseTicks = this.rules.responseWindow;
+          this.gainGauge(def, def.def.style.kind === "eco" ? 40 : 12);
+          this.addStyle(def, 45);
+        }
+        if (def.def.style) this.damageStructure(att, R.parryStructureDamage, def);
         break;
       }
       case "Armored": {
@@ -825,6 +968,85 @@ export class MatchSimulation {
     if (this.config.trainingMode && def.health <= 0) def.health = 1;
   }
 
+  // ------------------------------------------------------------------ v2: Estructura, recurso, ecos y estilo
+
+  /** Baja la Estructura; a cero (fuera del aire y del suelo) queda rota y abierta al Remate. */
+  private damageStructure(f: Fighter, amount: number, by: Fighter): void {
+    if (amount <= 0 || f.state === "KO") return;
+    f.firmeza -= amount;
+    f.ticksSinceBlock = 0;
+    if (f.firmeza > 0 || f.state === "GuardBroken" || f.state === "Airborne" || f.isDown) return;
+    this.setTimedState(f, "GuardBroken", this.rules.guardBrokenTicks);
+    f.firmeza = f.def.maxFirmeza * 0.5;
+    this.addStyle(by, 50);
+    this.emit(makeEvent({ type: "StructureBroken", attacker: by.index, defender: f.index, point: vec3FromGround(f.position, 1.2) }));
+    this.emit(makeEvent({ type: "GuardBroken", attacker: by.index, defender: f.index, point: vec3FromGround(f.position, 1.2) }));
+  }
+
+  /** Recurso de firma: al llenarse activa el estado potenciado (Pala ardiente / Eco dorado). */
+  private gainGauge(f: Fighter, amount: number): void {
+    const st = f.def.style;
+    if (!st || f.burstTicks > 0) return;
+    f.gauge = Math.min(this.rules.gaugeMax, f.gauge + amount);
+    if (f.gauge >= this.rules.gaugeMax) {
+      f.burstTicks = st.burstTicks;
+      this.emit(makeEvent({ type: "BurstStarted", attacker: f.index, defender: 1 - f.index, point: vec3FromGround(f.position, 1.2) }));
+    }
+  }
+
+  /** Golpes de eco pendientes (ARIANA): repiten el golpe en luz si el rival sigue a tiro. */
+  private resolveEchoes(): void {
+    for (const att of this.fighters) {
+      if (att.echoes.length === 0) continue;
+      const def = this.opponent(att);
+      for (let i = att.echoes.length - 1; i >= 0; i--) {
+        const e = att.echoes[i];
+        if (e.tick > this.simTick) continue;
+        att.echoes.splice(i, 1);
+        if (def.state === "KO" || def.isDown || def.invulnTicks > 0 || att.state === "KO") continue;
+        if (def.state === "Guard" || def.state === "Blockstun") {
+          this.damageStructure(def, e.structure, att);
+        } else {
+          def.health -= e.damage;
+          def.comboHits++;
+          def.comboDamage += e.damage;
+          if (def.state === "Hitstun") def.stateDuration = Math.max(def.stateDuration, def.stateTick + 10);
+          else if (def.state === "Neutral" || def.state === "Action") this.setTimedState(def, "Hitstun", 10);
+          if (def.state !== "Airborne") this.damageStructure(def, e.structure, att);
+          if (this.config.trainingMode && def.health <= 0) def.health = 1;
+        }
+        this.addStyle(att, 6);
+        this.emit(makeEvent({ type: "EchoHit", attacker: att.index, defender: def.index, damage: e.damage, point: e.point, direction: att.facing, intensity: HitIntensity.Leve }));
+      }
+    }
+  }
+
+  private rankOf(score: number): number {
+    const r = this.rules.styleRanks;
+    let k = 0;
+    while (k + 1 < r.length && score >= r[k + 1]) k++;
+    return k;
+  }
+
+  private addStyle(f: Fighter, points: number): void {
+    if (!f.def.style) return;
+    f.styleScore = Math.min(this.rules.styleMax, f.styleScore + points);
+    f.styleIdle = 0;
+    const rank = this.rankOf(f.styleScore);
+    if (rank > f.styleRank) this.emit(makeEvent({ type: "StyleRank", attacker: f.index, defender: 1 - f.index, rank }));
+    f.styleRank = rank;
+  }
+
+  /** Puntos de estilo por golpe: más por intensidad y técnica, mucho menos si se repite el mismo golpe. */
+  private scoreHit(att: Fighter, a: ActionDefinition, beat: boolean, ex: boolean, counter: boolean): void {
+    const base = [12, 20, 30, 45][a.intensity] ?? 12;
+    const reps = att.recentActions.slice(0, -1).filter((id) => id === a.id).length;
+    const variety = reps === 0 ? 1 : reps === 1 ? 0.5 : 0.25;
+    const st = att.def.style;
+    const bonus = st && a.id === st.responseId ? 30 : 0;
+    this.addStyle(att, base * variety * (beat ? 1.4 : 1) * (ex ? 1.3 : 1) * (counter ? 1.3 : 1) + bonus);
+  }
+
   private breakGuard(def: Fighter, att: Fighter, a: ActionDefinition): void {
     this.setTimedState(def, "GuardBroken", this.rules.guardBrokenTicks);
     def.firmeza = def.def.maxFirmeza * 0.5;
@@ -832,10 +1054,16 @@ export class MatchSimulation {
   }
 
   private emitHit(att: Fighter, def: Fighter, a: ActionDefinition, hit: PendingHit, damage: number, counterHit = false): void {
+    // Reacción del rival (presentación): por la propia acción o por intensidad, altura y contexto.
+    const reaction = a.reaction !== "auto" ? a.reaction
+      : counterHit && a.intensity >= HitIntensity.Media ? "giro"
+      : a.hitHeight < 1.05 ? "bajo"
+      : (["leve", "media", "fuerte", "fuerte"] as const)[a.intensity];
     this.emit(makeEvent({
       type: "HitResolved", attacker: att.index, defender: def.index, actionId: a.id, outcome: hit.outcome, intensity: a.intensity,
       damage, comboHits: def.comboHits, fromProjectile: hit.projectile !== null, counterHit, point: hit.point,
       direction: hit.projectile ? hit.projectile.velocity.normalized : att.facing,
+      ex: hit.projectile ? hit.projectile.ex : att.exAction, beat: !hit.projectile && att.beatAction, reaction,
     }));
   }
 
@@ -851,6 +1079,8 @@ export class MatchSimulation {
   }
 
   private gainEnergy(f: Fighter, amount: number): void {
+    // El rango de estilo multiplica la energía ganada: la variedad alimenta los poderes.
+    if (amount > 0 && f.def.style) amount *= 1 + 0.08 * Math.max(0, f.styleRank - 1);
     f.energy = clamp(f.energy + amount, 0, this.rules.maxEnergy);
   }
 
@@ -881,7 +1111,22 @@ export class MatchSimulation {
     if (f.resonanceActive && --f.resonanceTicksLeft <= 0) this.endResonance(f);
     f.ticksSinceBlock++;
     if (f.state !== "GuardBroken" && f.ticksSinceBlock > R.firmezaRegenDelay) {
-      f.firmeza = Math.min(f.def.maxFirmeza, f.firmeza + R.firmezaRegenPerTick);
+      // Como en Sifu: con poca vida la Estructura se recupera más despacio.
+      const k = f.def.style ? R.structureRegenLowHealth + (1 - R.structureRegenLowHealth) * clamp(f.healthRatio, 0, 1) : 1;
+      f.firmeza = Math.min(f.def.maxFirmeza, f.firmeza + R.firmezaRegenPerTick * k);
+    }
+    if (f.responseTicks > 0) f.responseTicks--;
+    if (f.burstTicks > 0) {
+      f.burstTicks--;
+      f.gauge = f.def.style ? (R.gaugeMax * f.burstTicks) / f.def.style.burstTicks : 0;
+      if (f.burstTicks === 0) {
+        f.gauge = 0;
+        this.emit(makeEvent({ type: "BurstEnded", attacker: f.index, defender: 1 - f.index }));
+      }
+    }
+    if (++f.styleIdle > R.styleIdleTicks && f.styleScore > 0) {
+      f.styleScore = Math.max(0, f.styleScore - R.styleDecay);
+      f.styleRank = this.rankOf(f.styleScore);
     }
     if (this.config.trainingInfiniteEnergy) f.energy = R.maxEnergy;
   }

@@ -3,7 +3,7 @@
  * simulación hacia efectos, física secundaria, sonido, cámara y HUD; teclas de herramientas;
  * y ganchos para las pruebas automáticas (window.__umbral).
  */
-import { Color3, Vector3, type AbstractEngine, type Mesh, type Scene } from "@babylonjs/core";
+import { Color3, Matrix, Vector3, type AbstractEngine, type Mesh, type Scene } from "@babylonjs/core";
 import { fadeOccluders } from "../render/occlusion";
 import { CAMERA_MODES, type CameraMode } from "../sim/camera";
 import { CombatClock, emptyInput, type InputFrame } from "../sim/core";
@@ -71,7 +71,7 @@ export class Game {
   private lastHitDir = [new Vector3(1, 0, 0), new Vector3(-1, 0, 0)];
   private lastHitStrength = [1, 1];
   /** Contadores para pruebas automáticas. */
-  readonly counters = { hits: 0, blocks: 0, parries: 0, guardBreaks: 0, resonances: 0, kos: 0, wallSlams: 0, rounds: 0, matches: 0, ticks: 0 };
+  readonly counters = { structureBreaks: 0, remates: 0, perfectDodges: 0, responses: 0, beats: 0, exMoves: 0, bursts: 0, echoes: 0, hits: 0, blocks: 0, parries: 0, guardBreaks: 0, resonances: 0, kos: 0, wallSlams: 0, rounds: 0, matches: 0, ticks: 0 };
   readonly eventLog: string[] = [];
 
   constructor(private readonly engine: AbstractEngine, private readonly scene: Scene, havok: unknown, private readonly hudRoot: HTMLElement, private readonly opts: GameOptions) {
@@ -197,6 +197,9 @@ export class Game {
       Adelante/atrás + botón = variante · Fuerte adelante = Quiebre · Fuerte atrás = Lanzador<br>
       Fuerte+Poder: Resonancia (1/ronda); dentro: Descarga, o Definitiva con 3 segmentos<br>
       Guardia+Esquiva recibiendo: Liberación · Poder+Esquiva en Resonancia: Impulso<br>
+      <b>Combate v2</b> · Esquiva justo antes del golpe = <b>esquiva perfecta</b> · tras ella o una contra, Rápida = <b>respuesta</b><br>
+      Especial (Poder) tras un golpe que conecta = <b>EX</b> (1 segmento) · pausa breve antes del botón = otra continuación<br>
+      Estructura del rival a cero → <b>Fuerte cerca = REMATE</b> · NICO: encadena al final del golpe = <b>a tiempo</b> · ARIANA: Gracia llena = <b>eco</b><br>
       <b>Herramientas</b> <span class="dim">(las teclas asignadas a un jugador no las activan)</span><br>${tools}`);
   }
 
@@ -232,9 +235,13 @@ export class Game {
     let dt = realDt;
     if (this.slowmo > 0) {
       this.slowmo -= realDt;
-      dt = realDt * 0.3;
-      if (this.slowmo <= 0) this.physics.setTimeScale(1);
+      dt = realDt * this.slowScale;
+      if (this.slowmo <= 0) {
+        this.physics.setTimeScale(1);
+        this.slowScale = 0.3;
+      }
     }
+    this.updateCinematics(realDt);
     this.adaptQuality(realDt);
     // La demostración de fondo del menú no muestra el HUD (avisos, combos...).
     this.hudRoot.style.visibility = this.mode === "demo" ? "hidden" : "";
@@ -293,6 +300,65 @@ export class Game {
   private occluders: Mesh[] = [];
   private debugAnimate = false;
   private slowmo = 0;
+  private slowScale = 0.3;
+  private cinematic = 0;
+  private ghostTimer = [0, 0];
+  private echoGhostCd = [0, 0];
+
+  /** Cámara lenta breve (esquiva perfecta, golpe final del Remate). No acorta una más larga en curso. */
+  private timeWarp(scale: number, seconds: number): void {
+    if (this.slowmo > seconds && this.slowScale <= scale) return;
+    this.slowScale = scale;
+    this.slowmo = seconds;
+    this.physics.setTimeScale(scale);
+  }
+
+  private static readonly GOLD = new Color3(1, 0.82, 0.4);
+  private static readonly FIRE = new Color3(1, 0.5, 0.15);
+  private colorOf(i: number): Color3 {
+    return this.sim.current.fighters[i].def.style?.kind === "eco" ? Game.GOLD : Game.FIRE;
+  }
+
+  /**
+   * Presentación de las mecánicas v2 que dependen del estado (no de un evento): aviso de Remate sobre
+   * el rival roto, bandas de cine, estado potenciado en el cuerpo y estelas de eco de ARIANA.
+   */
+  private updateCinematics(dt: number): void {
+    const sim = this.sim.current;
+    if (this.cinematic > 0) {
+      this.cinematic -= dt;
+      if (this.cinematic <= 0) this.hud.setCinematic(false);
+    }
+    // ¡REMATE! sobre el luchador con la Estructura rota.
+    const broken = sim.fighters.find((f) => f.state === "GuardBroken" && this.sim.current.opponent(f).def.style);
+    if (broken && this.mode !== "demo" && this.views[broken.index]) {
+      const p = this.views[broken.index].interpolated(1).add(new Vector3(0, broken.def.bodyHeight + 0.35, 0));
+      const eng = this.engine;
+      const s = Vector3.Project(p, Matrix.Identity(), this.scene.getTransformMatrix(), this.camera.camera.viewport.toGlobal(eng.getRenderWidth(), eng.getRenderHeight()));
+      const k = (this.engine.getRenderingCanvas()?.clientWidth ?? eng.getRenderWidth()) / eng.getRenderWidth();
+      this.hud.setPrompt("¡REMATE! (Fuerte)", s.x * k, s.y * k);
+    } else {
+      this.hud.setPrompt(null);
+    }
+    sim.fighters.forEach((f, i) => {
+      const v = this.views[i];
+      if (!v || !(v.rig instanceof SkinnedRig)) return;
+      const ex = f.exAction && f.state === "Action";
+      v.rig.setPowerState(f.burstTicks > 0, ex);
+      this.echoGhostCd[i] = Math.max(0, this.echoGhostCd[i] - dt);
+      // Eco dorado / EX: estela de imágenes residuales mientras ataca.
+      const trailing = f.state === "Action" && ((f.burstTicks > 0 && f.def.style?.kind === "eco") || ex);
+      if (trailing) {
+        this.ghostTimer[i] -= dt;
+        if (this.ghostTimer[i] <= 0) {
+          this.ghostTimer[i] = 0.07;
+          v.rig.spawnGhost(this.colorOf(i), 0.3, 0.16);
+        }
+      } else {
+        this.ghostTimer[i] = 0;
+      }
+    });
+  }
   private aberration = 0;
   private fpsLow = 0;
   private adaptiveStep = 0;
@@ -382,12 +448,33 @@ export class Game {
         } else if (e.outcome === "Parried") {
           this.fx.impactFlash(point, new Color3(1, 0.95, 0.5), 0.9, 1);
         }
+        // v2: golpes potenciados (EX), a tiempo y último golpe del Remate.
+        if (e.outcome === "Hit") {
+          const st = att?.def.style;
+          if (e.ex) {
+            this.fx.shockwave(point, this.colorOf(e.attacker), 2.6, 0.3);
+            this.fx.streaks(point, dir, this.colorOf(e.attacker), 22, 2.6);
+            this.aberration = Math.max(this.aberration, 35);
+          }
+          if (e.beat) this.fx.impactFlash(point, new Color3(1, 1, 1), 0.9, 0.5);
+          if (st && e.actionId === st.remateId && sim.fighters[e.defender].state === "Airborne") {
+            // Golpe final del Remate: cámara lenta, destello y onda grande.
+            this.timeWarp(0.22, 0.55);
+            this.hud.flashScreen(0.55, 220);
+            this.fx.shockwave(point, this.colorOf(e.attacker), 6, 0.5);
+            this.fx.burst(point, this.colorOf(e.attacker), 70, 3.5, 0.16);
+            this.camera.addShake(0.14, 0.35);
+            this.aberration = Math.max(this.aberration, 70);
+            this.sfx.play("remate", 1, 1);
+            this.physics.radialImpulse(point, 6, 18, 0.6);
+          }
+        }
         if (e.outcome === "Hit" || e.outcome === "GuardBreak") {
           this.counters.hits += e.outcome === "Hit" ? 1 : 0;
           this.counters.guardBreaks += e.outcome === "GuardBreak" ? 1 : 0;
           this.views[e.defender].hitFlash(3);
           this.views[e.defender].hitShake(0.08 + 0.04 * k);
-          this.views[e.defender].animator.onHit(k);
+          this.views[e.defender].animator.onHit(k, false, e.reaction);
           if (e.intensity >= HitIntensity.Fuerte) this.camera.addShake(0.05 + 0.05 * (k - 2), 0.18);
           this.lastHitDir[e.defender] = dir;
           this.lastHitStrength[e.defender] = 1 + k;
@@ -444,6 +531,92 @@ export class Game {
         break;
       case "GuardBroken":
         this.sfx.play("quiebre");
+        break;
+      // ---------------------------------------------------------------- Combate v2
+      case "StructureBroken":
+        this.hud.showCallout("¡ESTRUCTURA ROTA!", "break");
+        this.fx.shockwave(point, new Color3(1, 0.3, 0.3), 2.4, 0.3);
+        this.camera.kick(-0.05, 0.2);
+        this.hud.flashScreen(0.18, 120);
+        this.counters.structureBreaks++;
+        break;
+      case "RemateStarted": {
+        const f = sim.fighters[e.attacker];
+        const name = f.action?.displayName ?? "REMATE";
+        this.hud.showCallout(name.toUpperCase(), `big ${f.def.style?.kind === "eco" ? "gold" : "fire"}`);
+        this.hud.setCinematic(true);
+        this.cinematic = (f.action ? (f.action.startup + f.action.active + f.action.recovery) / 60 : 1) + 0.25;
+        this.camera.zoomHold(-0.16, this.cinematic);
+        this.sfx.play("ex", 0.9, 0.8);
+        this.views[e.attacker]?.rig instanceof SkinnedRig && (this.views[e.attacker].rig as SkinnedRig).spawnGhost(this.colorOf(e.attacker), 0.5);
+        this.counters.remates++;
+        break;
+      }
+      case "PerfectDodge": {
+        // attacker = quien esquiva.
+        this.timeWarp(0.35, 0.35);
+        this.aberration = Math.max(this.aberration, 40);
+        this.hud.showCallout("¡PERFECTO!", "perfect");
+        this.sfx.play("whoosh", 0.9, 1.2);
+        const v = this.views[e.attacker];
+        if (v?.rig instanceof SkinnedRig) v.rig.spawnGhost(this.colorOf(e.attacker), 0.55, 0.3);
+        this.counters.perfectDodges++;
+        break;
+      }
+      case "Response": {
+        const f = sim.fighters[e.attacker];
+        this.hud.showCallout(`¡${(f.action?.displayName ?? "RESPUESTA").toUpperCase()}!`, f.def.style?.kind === "eco" ? "gold" : "fire");
+        this.sfx.play("ex", 0.6, 1.3);
+        const v = this.views[e.attacker];
+        if (v?.rig instanceof SkinnedRig) v.rig.spawnGhost(this.colorOf(e.attacker), 0.35, 0.25);
+        this.counters.responses++;
+        break;
+      }
+      case "Beat": {
+        // Golpe a tiempo: "toc" brillante y destello en la pala.
+        this.sfx.play("beat", 0.8, 1);
+        const v = this.views[e.attacker];
+        if (v) this.fx.impactFlash(v.rig.ends.handR.getAbsolutePosition(), new Color3(1, 0.95, 0.8), 0.45, 0.25);
+        this.counters.beats++;
+        break;
+      }
+      case "ExStarted": {
+        this.sfx.play("ex", 0.8, 1.1);
+        const f = sim.fighters[e.attacker];
+        this.fx.shockwave(toWorld(f.position, 0.05), this.colorOf(e.attacker), 2.4, 0.3);
+        this.hud.showCallout("EX", f.def.style?.kind === "eco" ? "gold" : "fire");
+        this.counters.exMoves++;
+        break;
+      }
+      case "BurstStarted": {
+        const f = sim.fighters[e.attacker];
+        this.hud.showCallout((f.def.style?.burstName ?? "").toUpperCase(), `big ${f.def.style?.kind === "eco" ? "gold" : "fire"}`);
+        this.fx.shockwave(toWorld(f.position, 0.05), this.colorOf(e.attacker), 4.5, 0.5);
+        this.fx.burst(point, this.colorOf(e.attacker), 60, 2.5, 0.14);
+        this.sfx.play("resonancia", 0.8, 1.3);
+        this.counters.bursts++;
+        break;
+      }
+      case "EchoHit": {
+        this.fx.impactFlash(point, Game.GOLD, 0.55, 0.4);
+        this.fx.burst(point, Game.GOLD, 14, 1.2, 0.07);
+        this.sfx.play("cristal", 0.45, 1.4);
+        this.views[e.defender]?.animator.onHit(0, false, "leve");
+        this.views[e.defender]?.hitFlash(2);
+        if (this.echoGhostCd[e.attacker] <= 0) {
+          this.echoGhostCd[e.attacker] = 0.15;
+          const v = this.views[e.attacker];
+          if (v?.rig instanceof SkinnedRig) v.rig.spawnGhost(Game.GOLD, 0.3, 0.2);
+        }
+        this.counters.echoes++;
+        break;
+      }
+      case "WallSplat":
+        this.camera.addShake(0.1, 0.25);
+        this.hud.showCallout("¡CONTRA EL MURO!");
+        break;
+      case "StyleRank":
+        if (e.rank >= 4) this.sfx.play("contra", 0.5, 1 + 0.1 * (e.rank - 4));
         break;
       case "Knockdown":
         this.sfx.play("golpeSeco", 0.8);

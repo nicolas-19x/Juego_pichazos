@@ -23,12 +23,15 @@ interface Profile {
   comboChance: number;
   sidestepChance: number;
   resourceChance: number;
+  /** v2: esquiva perfecta / contra a tiempo y golpe a tiempo. En Fácil nunca. */
+  perfectChance: number;
+  beatChance: number;
 }
 
 const PROFILES: Record<CpuDifficulty, Profile> = {
-  Facil: { reactionTicks: 24, blockChance: 0.25, punishChance: 0.2, comboChance: 0.3, sidestepChance: 0.05, resourceChance: 0.2 },
-  Normal: { reactionTicks: 16, blockChance: 0.5, punishChance: 0.5, comboChance: 0.6, sidestepChance: 0.12, resourceChance: 0.45 },
-  Dificil: { reactionTicks: 10, blockChance: 0.75, punishChance: 0.85, comboChance: 0.9, sidestepChance: 0.25, resourceChance: 0.7 },
+  Facil: { reactionTicks: 24, blockChance: 0.25, punishChance: 0.2, comboChance: 0.3, sidestepChance: 0.05, resourceChance: 0.2, perfectChance: 0, beatChance: 0.1 },
+  Normal: { reactionTicks: 16, blockChance: 0.5, punishChance: 0.5, comboChance: 0.6, sidestepChance: 0.12, resourceChance: 0.45, perfectChance: 0.22, beatChance: 0.4 },
+  Dificil: { reactionTicks: 10, blockChance: 0.75, punishChance: 0.85, comboChance: 0.9, sidestepChance: 0.25, resourceChance: 0.7, perfectChance: 0.5, beatChance: 0.75 },
 };
 
 interface Scheduled {
@@ -171,7 +174,18 @@ export class CpuBrain {
       const reach = a.reach + a.hitRadius + a.lungeDistance + self.def.bodyRadius + 0.3;
       const remainingStartup = a.startup - opp.actionTick;
       const threatened = a.projectile !== null || dist <= reach;
-      if (threatened && self.isActionable) {
+      // v2: personalidad. ARIANA (técnica) busca la esquiva perfecta o la contra; NICO (agresivo) casi nunca.
+      const st = self.def.style;
+      const technical = st?.kind === "eco";
+      const perfect = this.p.perfectChance * (technical ? 1.6 : 0.6);
+      if (threatened && self.isActionable && st && !a.projectile && remainingStartup > react + 2 && this.chance(perfect)) {
+        if (technical || this.chance(0.5)) {
+          // Esquiva perfecta (paso atrás) para que el golpe llegue en el inicio de la esquiva.
+          this.schedule(now + Math.max(react, remainingStartup - Math.floor(st.perfectDodgeWindow / 2)), Btn.Esquiva);
+        } else {
+          this.schedule(now + Math.max(react, remainingStartup - 2), Btn.Guardia);
+        }
+      } else if (threatened && self.isActionable) {
         if (a.isBreak && remainingStartup > react && dist < 1.8) {
           this.schedule(now + react, Btn.Rapida); // lectura: el quiebre vence a la guardia
         } else if (a.isBreak) {
@@ -181,7 +195,7 @@ export class CpuBrain {
           this.moveLateral = this.randomSide();
           this.moveTicks = 4;
           this.moveForward = 0;
-        } else if (this.chance(this.p.blockChance)) {
+        } else if (this.chance(this.p.blockChance * (self.def.style?.kind === "ritmo" ? 0.7 : 1))) {
           this.schedule(now + react, Btn.None, 0, totalTicks(a) + 6);
         }
       }
@@ -193,6 +207,16 @@ export class CpuBrain {
     }
     this.nextThink = 2 + this.rng.int(0, 4);
 
+    // v2: respuesta tras una contra o esquiva perfecta; Remate si el rival tiene la Estructura rota.
+    if (self.responseTicks > 0 && this.chance(this.p.punishChance + 0.1)) {
+      this.schedule(now + 1, Btn.Rapida);
+      return;
+    }
+    if (self.def.style && opp.state === "GuardBroken" && dist < sim.rules.remateRange && (self.isActionable || self.actionConnected) && this.chance(this.p.punishChance)) {
+      this.schedule(now + 1, Btn.Fuerte);
+      return;
+    }
+
     // 2) Liberación si recibe un combo largo.
     if (self.isUnderPressure && self.comboHits >= 3 && !self.liberationUsed && self.energy >= sim.rules.liberationCost && this.chance(this.p.resourceChance * 0.5)) {
       this.schedule(now + react, Btn.Guardia | Btn.Esquiva);
@@ -201,11 +225,15 @@ export class CpuBrain {
 
     // 3) Continuar combo propio.
     if (self.state === "Action" && self.actionConnected && this.chance(this.p.comboChance)) {
-      const routes = self.action!.cancelInto;
+      const routes = self.action!.cancelInto.filter((r) => r.when !== "pausa" || this.chance(0.3));
       if (routes.length > 0) {
         const next = routes[this.rng.int(0, routes.length)];
         const fwd: -1 | 0 | 1 = next.anyDirection ? 0 : next.direction === "Adelante" ? 1 : -1;
-        this.schedule(now + 1, next.button, fwd);
+        // NICO pulsa al final del activo (golpe a tiempo) cuando "siente" el ritmo; la pausa, algo más tarde.
+        const last = lastActiveTick(self.action!);
+        const wait = next.when === "pausa" ? last + sim.rules.pauseMin + 2 - self.actionTick
+          : self.def.style?.kind === "ritmo" && this.chance(this.p.beatChance) ? last - self.actionTick : 1;
+        this.schedule(now + Math.max(1, wait), next.button, fwd);
       }
       if (self.resonanceActive && this.chance(0.3)) this.schedule(now + 1, Btn.Fuerte | Btn.Poder);
       return;

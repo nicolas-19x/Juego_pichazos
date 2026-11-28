@@ -109,6 +109,9 @@ export class FighterAnimator {
   private entry: Pose;
   private hitIntensity = 1;
   private hitFromBehind = false;
+  private hitKind = "media";
+  /** Alterna el lado del latigazo: dos golpes seguidos nunca se ven iguales. */
+  private hitSide = 1;
   private time = 0;
 
   constructor(characterId: string) {
@@ -118,9 +121,13 @@ export class FighterAnimator {
   }
 
   /** Lo llama la vista cuando el luchador recibe un golpe (intensidad 0..3). */
-  onHit(intensity: number, fromBehind = false): void {
+  onHit(intensity: number, fromBehind = false, kind = ""): void {
     this.hitIntensity = intensity;
     this.hitFromBehind = fromBehind;
+    this.hitKind = kind || (intensity >= 2 ? "fuerte" : intensity >= 1 ? "media" : "leve");
+    this.hitSide = -this.hitSide;
+    // Un golpe nuevo reinicia la reacción aunque el estado no cambie (combos).
+    this.sourceKey = "";
   }
 
   /**
@@ -243,17 +250,44 @@ export class FighterAnimator {
     });
   }
 
-  /** Reacción al golpe: latigazo hacia atrás proporcional a la intensidad y recuperación. */
+  /**
+   * Reacción al golpe por niveles (docs/COMBATE_V2.md §8.2): leve (latigazo corto), media (dobla el
+   * tronco), fuerte (torsión y paso atrás), giro (media vuelta) y bajo (se dobla hacia delante).
+   * El lado alterna en cada golpe para que un combo no repita la misma reacción.
+   */
   private hitReaction(s: Pose, prog: number): Pose {
     const k = this.hitIntensity;
-    const amp = 0.45 + 0.28 * Math.min(3, k);
+    const side = this.hitSide;
+    const curveFast = prog < 0.07 ? easeOut(prog / 0.07) : prog < 0.3 ? 1 - 0.25 * easeInOut((prog - 0.07) / 0.23) : 0.75 * (1 - easeInOut((prog - 0.3) / 0.7));
+    if (this.hitKind === "bajo") {
+      // Golpe al cuerpo bajo: se dobla hacia delante, manos al vientre.
+      const c = curveFast;
+      return applyDelta(s, {
+        pelvis: v3(0, s.pelvis.y - 0.08 * c, s.pelvis.z - 0.14 * c), spinePitch: s.spinePitch + 0.65 * c, headPitch: s.headPitch + 0.35 * c,
+        chestYaw: s.chestYaw * (1 - c), handL: v3(0.1, s.handL.y - 0.32 * c, 0.2 + (s.handL.z - 0.2) * (1 - c)), handR: v3(-0.08, s.handR.y - 0.3 * c, 0.15 + (s.handR.z - 0.15) * (1 - c)),
+        fist: 1 - 0.7 * c, footR: v3(s.footR.x, 0, s.footR.z - 0.08 * c),
+      });
+    }
+    if (this.hitKind === "giro") {
+      // Golpe de contra fuerte: media vuelta del cuerpo y brazos que se abren.
+      const c = prog < 0.12 ? easeOut(prog / 0.12) : 1 - easeInOut((prog - 0.12) / 0.88);
+      return applyDelta(s, {
+        bodyYaw: -0.95 * side * c, spineRoll: 0.3 * side * c, spinePitch: s.spinePitch - 0.35 * c, headPitch: s.headPitch - 0.45 * c,
+        pelvis: v3(0, s.pelvis.y - 0.06 * c, s.pelvis.z - 0.16 * c),
+        handL: v3(s.handL.x + 0.3 * c, s.handL.y + 0.05 * c, s.handL.z - 0.25 * c), handR: v3(s.handR.x - 0.3 * c, s.handR.y, s.handR.z - 0.2 * c),
+        fist: 1 - 0.8 * c, footL: v3(s.footL.x, 0.08 * c, s.footL.z - 0.1 * c),
+      });
+    }
+    const heavy = this.hitKind === "fuerte";
+    const light = this.hitKind === "leve";
+    const amp = (0.45 + 0.28 * Math.min(3, k)) * (light ? 0.7 : 1);
     // Latigazo casi instantáneo (pico al 7 %), pequeño rebote y vuelta firme a la guardia.
     const curve = prog < 0.07 ? easeOut(prog / 0.07) : prog < 0.3 ? 1 - 0.25 * easeInOut((prog - 0.07) / 0.23) : 0.75 * (1 - easeInOut((prog - 0.3) / 0.7));
     const dir = this.hitFromBehind ? -1 : 1;
     return applyDelta(s, {
-      pelvis: v3(0, s.pelvis.y - 0.05 * curve, s.pelvis.z - 0.12 * curve * dir),
+      pelvis: v3(0, s.pelvis.y - 0.05 * curve, s.pelvis.z - (heavy ? 0.2 : 0.12) * curve * dir),
       spinePitch: s.spinePitch - amp * curve * dir, headPitch: s.headPitch - (amp + 0.2) * curve * dir,
-      chestYaw: s.chestYaw + 0.4 * curve, spineRoll: 0.15 * curve,
+      chestYaw: s.chestYaw + (heavy ? 0.75 : 0.4) * curve * side, spineRoll: 0.15 * curve * side,
       handL: v3(s.handL.x + 0.15 * curve, s.handL.y - 0.1 * curve, s.handL.z - 0.2 * curve),
       handR: v3(s.handR.x - 0.12 * curve, s.handR.y - 0.12 * curve, s.handR.z - 0.15 * curve),
       footL: v3(s.footL.x, 0.06 * curve * (k >= 2 ? 1 : 0), s.footL.z - 0.05 * curve),

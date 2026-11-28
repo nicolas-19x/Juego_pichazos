@@ -206,6 +206,32 @@ const nicoMoves: Record<string, MoveAnim> = {
       { at: 2.5, pose: { handR: P(0.18, 0.85, 0.45), spinePitch: 0.6, pelvis: P(0, 0.76, 0.16), footL: P(0.18, 0, 0.46), wristPitch: -0.6 } },
     ],
   },
+  // Devolución (respuesta tras contra o esquiva perfecta): revés de contragolpe, seco y rapidísimo.
+  nico_devolucion: {
+    limb: "handR",
+    keys: [
+      { at: 0.5, pose: { handR: P(0.15, 1.25, 0.1), elbowR: P(-0.6, -1, 0.6), chestYaw: 0.6, wristPitch: -0.5, wristRoll: 1.5, pelvis: P(0, 0.82, -0.02) }, ease: "out" },
+      { at: 1.0, strike: "handR", pose: { chestYaw: -0.35, spinePitch: 0.25, pelvis: P(0, 0.82, 0.12), footL: P(0.14, 0, 0.4), wristPitch: 0.4, wristRoll: 1.3, handL: P(0.25, 1.3, 0.0), elbowR: P(-0.4, -1, 0.3) }, ease: "in" },
+      { at: 2.0, strike: "handR", pose: { chestYaw: -0.4, spinePitch: 0.25, pelvis: P(0, 0.82, 0.12), footL: P(0.14, 0, 0.4), wristPitch: 0.5, wristRoll: 1.3, handL: P(0.25, 1.3, 0.0) } },
+      { at: 2.45, pose: { handR: P(-0.25, 1.5, 0.4), wristPitch: 0.6, wristRoll: 1.0 }, ease: "out" },
+    ],
+  },
+  // Punto de partido (Remate): drive, revés, drive y smash final que lanza al rival.
+  nico_punto: {
+    limb: "handR",
+    keys: [
+      { at: 0.7, pose: { handR: P(-0.45, 1.0, -0.2), elbowR: P(-1, -0.6, -0.6), chestYaw: 0.8, hipYaw: -0.6, spinePitch: 0.18, pelvis: P(0, 0.8, -0.03), wristPitch: -0.45, wristRoll: -0.2 }, ease: "out" },
+      { at: 1.03, strike: "handR", pose: { chestYaw: -0.55, hipYaw: -0.05, spinePitch: 0.22, pelvis: P(0, 0.83, 0.08), elbowR: P(-1, -0.5, 0), wristPitch: 0.1, wristRoll: -0.1, handL: P(0.22, 1.35, 0.1) }, ease: "in" },
+      { at: 1.17, pose: { handR: P(0.15, 1.25, 0.12), elbowR: P(-0.6, -1, 0.6), chestYaw: 0.5, wristPitch: -0.5, wristRoll: 1.5 }, ease: "out" },
+      { at: 1.31, strike: "handR", pose: { chestYaw: -0.2, spinePitch: 0.22, elbowR: P(-0.4, -1, 0.3), wristPitch: 0.35, wristRoll: 1.3 }, ease: "in" },
+      { at: 1.45, pose: { handR: P(-0.45, 1.0, -0.2), elbowR: P(-1, -0.6, -0.6), chestYaw: 0.8, wristPitch: -0.45, wristRoll: -0.2 }, ease: "out" },
+      { at: 1.59, strike: "handR", pose: { chestYaw: -0.55, elbowR: P(-1, -0.5, 0), wristPitch: 0.1, wristRoll: -0.1 }, ease: "in" },
+      { at: 1.73, pose: { handR: P(-0.28, 1.98, -0.22), elbowR: P(-1, 0.4, -1), spinePitch: -0.3, chestYaw: 0.6, handL: P(0.25, 1.88, 0.3), elbowL: P(1, -0.5, 0.3), wristPitch: 0.9, wristRoll: 0.1, headPitch: -0.3, fist: 0 }, ease: "out" },
+      { at: 1.875, strike: "handR", pose: { spinePitch: 0.5, chestYaw: -0.5, hipYaw: -0.1, pelvis: P(0, 0.8, 0.16), footL: P(0.16, 0, 0.44), footR: P(-0.12, 0.05, -0.3), headPitch: 0.25, elbowR: P(-1, 0.3, 0.2), handL: P(0.3, 1.2, 0.0), wristPitch: -0.25, wristRoll: 0 }, ease: "in" },
+      { at: 2.0, strike: "handR", pose: { spinePitch: 0.55, chestYaw: -0.55, hipYaw: -0.1, pelvis: P(0, 0.79, 0.17), footL: P(0.16, 0, 0.44), headPitch: 0.25, handL: P(0.3, 1.2, 0.0), wristPitch: -0.4, wristRoll: 0 } },
+      { at: 2.45, pose: { handR: P(0.2, 0.9, 0.38), elbowR: P(-0.5, 0, 1), spinePitch: 0.55, pelvis: P(0, 0.78, 0.15), wristPitch: -0.6 }, ease: "out" },
+    ],
+  },
   nico_impulso: {
     keys: [
       { at: 0.5, pose: { pelvis: P(0, 0.72, 0), spinePitch: 0.6, handL: P(0.25, 1.0, -0.3), handR: P(-0.28, 1.05, -0.35), footR: P(-0.12, 0.2, -0.45), elbowL: P(1, 0, 1), elbowR: P(-1, 0, 1), wristPitch: 0.6 } },
@@ -370,6 +396,33 @@ const arianaMoves: Record<string, MoveAnim> = {
       { at: 1.55, pose: { bodyYaw: -TAU, pelvis: P(0, 0.86, 0.1), handL: P(0.45, 1.38, 0.1), handR: P(-0.45, 1.38, 0.1), elbowL: P(0, -1, -1), elbowR: P(0, -1, -1), spinePitch: 0.05, chestYaw: 0 } },
       { at: 1.75, strike: "handL", pose: { bodyYaw: -TAU, chestYaw: -0.1, spinePitch: 0.25, pelvis: P(0, 0.8, 0.14), elbowL: P(1, -0.5, 0) }, ease: "in" },
       { at: 2.0, strike: "both", pose: { bodyYaw: -TAU, chestYaw: -0.15, hipYaw: -0.35, spinePitch: 0.32, pelvis: P(0, 0.77, 0.17), footL: P(0.14, 0, 0.44), footR: P(-0.12, 0, -0.28), elbowR: P(-1, -0.5, 0) }, ease: "in" },
+      { at: 2.5, pose: { bodyYaw: -TAU, handL: P(0.08, 1.22, 0.5), handR: P(-0.08, 1.22, 0.5), spinePitch: 0.3, pelvis: P(0, 0.77, 0.15) } },
+      { at: 3.0, pose: { bodyYaw: -TAU } },
+    ],
+  },
+  // Reverencia (respuesta tras contra o esquiva perfecta): pirueta y palma ascendente que lanza.
+  ariana_reverencia: {
+    limb: "handL",
+    keys: [
+      { at: 0.5, pose: { bodyYaw: -2.4, pelvis: P(0, 0.88, 0), handL: P(0.42, 1.35, 0.05), handR: P(-0.42, 1.35, 0.05), elbowL: P(0, -1, -1), elbowR: P(0, -1, -1), footR: P(-0.05, 0.06, -0.08) }, ease: "out" },
+      { at: 1.0, strike: "handL", pose: { bodyYaw: -TAU, pelvis: P(0, 0.86, 0.08), spinePitch: 0.1, chestYaw: -0.15, handR: P(-0.15, 1.3, 0.1), elbowL: P(0.4, -1, 0.3), headPitch: -0.1, footR: P(-0.09, 0, -0.15) }, ease: "in" },
+      { at: 2.0, strike: "handL", pose: { bodyYaw: -TAU, pelvis: P(0, 0.9, 0.08), spinePitch: 0.02, chestYaw: -0.2, handR: P(-0.15, 1.3, 0.1) } },
+      { at: 2.4, pose: { bodyYaw: -TAU, handL: P(0.1, 1.9, 0.3), elbowL: P(1, 0, 0), pelvis: P(0, 0.92, 0.05), headPitch: -0.25 }, ease: "out" },
+      { at: 3.0, pose: { bodyYaw: -TAU } },
+    ],
+  },
+  // Último vals (Remate): palma, palma, pirueta, palma y estallido de luz con las dos manos.
+  ariana_ultimo_vals: {
+    limb: "both",
+    keys: [
+      { at: 0.7, pose: { pelvis: P(0, 0.8, -0.04), spinePitch: 0.25, chestYaw: 0.5, handL: P(0.12, 1.25, 0.12), handR: P(-0.12, 1.2, 0.05) } },
+      { at: 1.03, strike: "handL", pose: { chestYaw: -0.2, spinePitch: 0.22, pelvis: P(0, 0.8, 0.1) }, ease: "in" },
+      { at: 1.3, strike: "handR", pose: { chestYaw: -0.6, spinePitch: 0.24, pelvis: P(0, 0.8, 0.12), handL: P(0.14, 1.3, 0.18) }, ease: "in" },
+      { at: 1.45, pose: { bodyYaw: -TAU, pelvis: P(0, 0.88, 0.1), handL: P(0.45, 1.38, 0.1), handR: P(-0.45, 1.38, 0.1), elbowL: P(0, -1, -1), elbowR: P(0, -1, -1), spinePitch: 0.05, chestYaw: 0 } },
+      { at: 1.567, strike: "handL", pose: { bodyYaw: -TAU, chestYaw: -0.1, spinePitch: 0.25, pelvis: P(0, 0.8, 0.14), elbowL: P(1, -0.5, 0) }, ease: "in" },
+      { at: 1.7, pose: { bodyYaw: -TAU, handL: P(0.1, 1.15, 0.0), handR: P(-0.25, 1.1, -0.1), chestYaw: 0.7, pelvis: P(0, 0.78, 0.05) } },
+      { at: 1.833, strike: "both", pose: { bodyYaw: -TAU, chestYaw: -0.15, hipYaw: -0.35, spinePitch: 0.32, pelvis: P(0, 0.77, 0.17), footL: P(0.14, 0, 0.44), footR: P(-0.12, 0, -0.28), elbowR: P(-1, -0.5, 0) }, ease: "in" },
+      { at: 2.0, strike: "both", pose: { bodyYaw: -TAU, chestYaw: -0.15, hipYaw: -0.35, spinePitch: 0.32, pelvis: P(0, 0.77, 0.17), footL: P(0.14, 0, 0.44), footR: P(-0.12, 0, -0.28) } },
       { at: 2.5, pose: { bodyYaw: -TAU, handL: P(0.08, 1.22, 0.5), handR: P(-0.08, 1.22, 0.5), spinePitch: 0.3, pelvis: P(0, 0.77, 0.15) } },
       { at: 3.0, pose: { bodyYaw: -TAU } },
     ],

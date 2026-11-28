@@ -4,7 +4,7 @@
  * Port exacto de GrayboxRoster.cs.
  */
 import { Btn } from "./core";
-import { action, bind, character, HitIntensity, route, type CharacterDefinition } from "./data";
+import { action, bind, character, HitIntensity, route, routeWhen, type CharacterDefinition } from "./data";
 
 
 /**
@@ -270,6 +270,27 @@ export function createNico(): CharacterDefinition {
   };
   // Alcance extra de la pala (m) en los golpes de raqueta.
   const paddle: Record<string, number> = { nico_rapida: 0.1, nico_rapida2: 0.1, nico_fuerte: 0.05, nico_quiebre: 0.08, nico_lanzador: 0.08, nico_asalto: 0.06, nico_giro: 0.15 };
+  // ---- Combate v2: estilo fijo "Pala de Fuego" (presión ágil con ritmo). docs/COMBATE_V2.md §6.
+  c.maxFirmeza = 95;
+  c.style = {
+    kind: "ritmo", gaugeName: "Calor", burstName: "Pala ardiente", burstTicks: 360,
+    responseId: "nico_devolucion", remateId: "nico_punto", perfectDodgeWindow: 6, perfectDodgeStun: 18,
+  };
+  c.actions.push(
+    action({
+      id: "nico_devolucion", displayName: "Devolución", family: "Impacto", intensity: HitIntensity.Fuerte,
+      startup: 4, active: 3, recovery: 14, reach: 1.1, hitHeight: 1.3, hitRadius: 0.5,
+      damage: 70, guardDamage: 16, structureDamage: 30, hitstun: 26, blockstun: 14, pushbackHit: 0.9, pushbackBlock: 0.7, hitStop: 8,
+      reaction: "giro", energyGainOnHit: 25, cancelGrace: 12,
+      cancelInto: [route(Btn.Rapida, "nico_rapida2"), route(Btn.Poder, "nico_asalto", "Adelante", false), route(Btn.Poder, "nico_proyectil")],
+    }),
+    action({
+      id: "nico_punto", displayName: "Punto de partido", family: "Definitiva", intensity: HitIntensity.Fuerte,
+      startup: 6, active: 32, recovery: 22, reach: 1.0, hitHeight: 1.2, hitRadius: 0.75, hits: 4, hitInterval: 9,
+      damage: 46, guardDamage: 0, structureDamage: 0, hitstun: 30, blockstun: 10, pushbackHit: 0.15, pushbackBlock: 0.3, hitStop: 6,
+      tracking: true, finalLaunch: 7.5, invulnerable: true, energyGainOnHit: 8, reaction: "fuerte",
+    }),
+  );
   for (const a of c.actions) {
     if (names[a.id]) a.displayName = names[a.id];
     if (paddle[a.id]) a.reach += paddle[a.id];
@@ -277,6 +298,11 @@ export function createNico(): CharacterDefinition {
     // La pelota del saque: más pequeña y más rápida que la esfera de EJE.
     if (a.projectile) a.projectile = { ...a.projectile, speed: 11, radius: 0.26, height: 1.3 };
   }
+  // Rutas por situación: esperar un instante da otra continuación; con el rival en el aire, el smash aéreo.
+  const add = (id: string, ...r: ReturnType<typeof route>[]) => c.actions.find((a) => a.id === id)?.cancelInto.push(...r);
+  add("nico_rapida", routeWhen(Btn.Rapida, "nico_quiebre", "pausa"), routeWhen(Btn.Fuerte, "nico_remate", "aire"));
+  add("nico_rapida2", routeWhen(Btn.Rapida, "nico_lanzador", "pausa"), routeWhen(Btn.Fuerte, "nico_remate", "aire"));
+  add("nico_fuerte", routeWhen(Btn.Rapida, "nico_rapida", "pausa"));
   return c;
 }
 
@@ -367,9 +393,29 @@ export function createAriana(): CharacterDefinition {
     bind(Btn.Poder, "Atras", "ariana_giro"),
   );
   // Combos que fluyen: palma → abanico → pirueta; los giros enlazan con el cristal y el vals.
+  // ---- Combate v2: estilo fijo "Danza de Oro" (técnica: esquiva, contra y eco). docs/COMBATE_V2.md §6.
+  c.style = {
+    kind: "eco", gaugeName: "Gracia", burstName: "Eco dorado", burstTicks: 360,
+    responseId: "ariana_reverencia", remateId: "ariana_ultimo_vals", perfectDodgeWindow: 10, perfectDodgeStun: 26,
+  };
+  c.actions.push(
+    action({
+      id: "ariana_reverencia", displayName: "Reverencia", family: "Aerea", intensity: HitIntensity.Media,
+      startup: 6, active: 4, recovery: 18, reach: 1.05, hitHeight: 1.2, hitRadius: 0.5,
+      damage: 60, guardDamage: 14, structureDamage: 25, hitstun: 22, blockstun: 14, pushbackHit: 0.3, pushbackBlock: 0.7, hitStop: 7,
+      launchVelocity: 6.2, cancelGrace: 16, energyGainOnHit: 25, reaction: "giro",
+    }),
+    action({
+      id: "ariana_ultimo_vals", displayName: "Último vals", family: "Definitiva", intensity: HitIntensity.Fuerte,
+      startup: 6, active: 30, recovery: 22, reach: 0.95, hitHeight: 1.2, hitRadius: 0.8, hits: 4, hitInterval: 8,
+      damage: 44, guardDamage: 0, structureDamage: 0, hitstun: 30, blockstun: 10, pushbackHit: 0.15, pushbackBlock: 0.3, hitStop: 6,
+      tracking: true, finalLaunch: 7.5, invulnerable: true, energyGainOnHit: 8, reaction: "fuerte",
+    }),
+  );
   setRoutes(c, {
-    ariana_rapida: [route(Btn.Rapida, "ariana_rapida2"), route(Btn.Fuerte, "ariana_lanzador", "Atras", false), route(Btn.Fuerte, "ariana_fuerte"), route(Btn.Poder, "ariana_giro", "Atras", false), route(Btn.Poder, "ariana_proyectil")],
-    ariana_rapida2: [route(Btn.Rapida, "ariana_rapida3"), route(Btn.Fuerte, "ariana_lanzador", "Atras", false), route(Btn.Fuerte, "ariana_fuerte"), route(Btn.Poder, "ariana_asalto", "Adelante", false), route(Btn.Poder, "ariana_proyectil")],
+    ariana_reverencia: [route(Btn.Rapida, "ariana_remate"), route(Btn.Fuerte, "ariana_remate"), route(Btn.Poder, "ariana_proyectil")],
+    ariana_rapida: [routeWhen(Btn.Rapida, "ariana_lanzador", "pausa"), routeWhen(Btn.Fuerte, "ariana_remate", "aire"), route(Btn.Rapida, "ariana_rapida2"), route(Btn.Fuerte, "ariana_lanzador", "Atras", false), route(Btn.Fuerte, "ariana_fuerte"), route(Btn.Poder, "ariana_giro", "Atras", false), route(Btn.Poder, "ariana_proyectil")],
+    ariana_rapida2: [routeWhen(Btn.Rapida, "ariana_quiebre", "pausa"), routeWhen(Btn.Fuerte, "ariana_remate", "aire"), route(Btn.Rapida, "ariana_rapida3"), route(Btn.Fuerte, "ariana_lanzador", "Atras", false), route(Btn.Fuerte, "ariana_fuerte"), route(Btn.Poder, "ariana_asalto", "Adelante", false), route(Btn.Poder, "ariana_proyectil")],
     ariana_rapida3: [route(Btn.Poder, "ariana_proyectil"), route(Btn.Poder, "ariana_asalto", "Adelante", false)],
     ariana_fuerte: [route(Btn.Poder, "ariana_proyectil"), route(Btn.Poder, "ariana_giro", "Atras", false)],
     ariana_lanzador: [route(Btn.Rapida, "ariana_remate"), route(Btn.Fuerte, "ariana_remate"), route(Btn.Poder, "ariana_proyectil")],

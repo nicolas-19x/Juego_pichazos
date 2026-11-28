@@ -37,6 +37,9 @@
 | 28-nov-2026 | Pase de ritmo global (`PACE`) sobre el frame data | Hipótesis | Reescribir cada número | El creador notó el combate lento; un factor documentado es fácil de ajustar tras jugar |
 | 28-nov-2026 | Golpe de contra (+15 % daño, +6 ticks) | Hipótesis | Sin contra | Premia la lectura e interrumpir; da fluidez y variedad de combos |
 | 28-nov-2026 | La simulación TypeScript es la fuente de verdad; el C# de Unity queda desactualizado a propósito | Confirmada | Mantener ambas | Unity está archivado |
+| 28-nov-2026 | Combate v2: Estructura sobre la Firmeza, esquiva perfecta, respuesta, EX, Remate y rango de estilo | Confirmada | Rehacer el sistema | Amplía lo que funcionaba; todo depende de un StyleKit por personaje y los datos de prueba no cambian |
+| 28-nov-2026 | Estilo fijo por personaje (NICO ritmo, ARIANA eco) sin cambio de estilo en combate | Confirmada (creador) | Tres estilos intercambiables | Identidad clara con 2 personajes; menos animaciones y equilibrio más sencillo |
+| 28-nov-2026 | Sin desenfoque de movimiento de pantalla completa; cámara lenta breve y bandas de cine solo en momentos ganados | Confirmada | Desenfoque global | Mantiene la lectura y el rendimiento |
 | 28-nov-2026 | Roster jugable reducido a NICO y ARIANA; EJE y BASTIÓN quedan como datos de prueba | Confirmada | Borrarlos del todo | Las 60 pruebas de la simulación y el frame data de NICO dependen de ellos |
 | 28-nov-2026 | Cabeza de ARIANA a partir de una cabeza escaneada feminizada con su foto proyectada | Confirmada | Reparar la cara del GLB | La cara del GLB era un cono sin rasgos; la proyección alineada da parecido y calidad |
 | 28-nov-2026 | Falda con hueso propio (vuelo y vaivén) en vez de tela simulada | Confirmada | Física de tela | Barato, estable y sin atravesar el cuerpo |

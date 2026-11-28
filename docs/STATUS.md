@@ -16,6 +16,19 @@ _Pendiente._ CPU: ? · GPU/VRAM: ? · RAM: ? · Windows (versión ?) · Mando: ?
 ## Decisiones vigentes
 Pilares y alcance del brief; cámara candidata diorama con eje de duelo (pendiente de A/B/C); combate de `COMBAT_DESIGN.md`; vertical slice EJE + BASTIÓN; web con Babylon.js + Havok; WebGL2 base; simulación propia determinista; física solo secundaria.
 
+## Combate v2: profundidad, estilos fijos y poderes integrados (28-nov-2026, séptima entrega)
+Diseño completo en [COMBATE_V2.md](COMBATE_V2.md), con el análisis de las referencias y el plan.
+- **Estructura (adaptación de Sifu)** sobre la Firmeza: baja con golpes limpios, bloqueos, contras y esquivas perfectas, y se recupera más lento con poca vida. A cero queda **rota**: Fuerte cerca hace el **Remate**, cinematográfico, invulnerable, de 4 golpes y con lanzamiento final (bandas de cine, cámara lenta y onda).
+- **Esquiva perfecta:** esquivar o retroceder en el inicio de la esquiva ante un golpe aturde al atacante, castiga su Estructura y da cámara lenta y una imagen residual. Tras ella o tras una contra, **Rápida = respuesta**: Devolución (NICO) o Reverencia (ARIANA). La respuesta cancela la propia esquiva.
+- **Rutas por situación:** con pausa (esperar antes del botón), con el rival en el aire o contra el muro (golpe al muro). La misma entrada da otra continuación.
+- **EX:** un especial cancelado tras conectar gasta 1 segmento y sale potenciado (+35 % de daño, +60 % de Estructura, efectos propios y proyectil mayor).
+- **Estilos fijos:**
+  - **NICO "Pala de Fuego"** (ritmo): encadenar justo al final del golpe es un *golpe a tiempo* (+20 % de daño y +50 % de Estructura). Llena el **Calor** y con él la **Pala ardiente**.
+  - **ARIANA "Danza de Oro"** (eco): las esquivas perfectas (ventana mayor), las contras y la variedad llenan la **Gracia**. Con ella, el **Eco dorado**: cada golpe se repite en luz.
+- **Rango de estilo D→SSS** (inspirado en DMC): premia la variedad, penaliza repetir y recibir, y da más energía.
+- **Reacciones por niveles** (leve, media, fuerte, giro y bajo) que alternan de lado. **IA** con personalidad: NICO agresivo y rítmico, ARIANA técnica (esquiva perfecta y contra). Ambas usan respuesta, EX y Remate.
+- EJE y BASTIÓN (datos de prueba) conservan las reglas clásicas: todo lo v2 depende del kit de estilo del personaje.
+
 ## ARIANA y roster NICO + ARIANA (28-nov-2026, sexta entrega)
 - **Roster jugable: NICO y ARIANA.** EJE y BASTIÓN salen del menú, la selección y la demostración. Su frame data se conserva solo como datos de prueba de la simulación (las pruebas de combate lo usan), y NICO parte del de EJE.
 - **ARIANA** (`tools/ariana`) parte de un GLB de vestido de gala con la cara rota (un cono):

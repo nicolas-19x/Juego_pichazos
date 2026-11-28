@@ -40,6 +40,12 @@ class FighterBars {
   private readonly firmeza: HTMLDivElement;
   private readonly segs: HTMLDivElement[] = [];
   private readonly status: HTMLDivElement;
+  private readonly gaugeWrap: HTMLDivElement;
+  private readonly gaugeFill: HTMLDivElement;
+  private readonly gaugeLabel: HTMLDivElement;
+  private readonly fWrap: HTMLDivElement;
+  readonly rank: HTMLDivElement;
+  private lastRank = -1;
 
   constructor(parent: HTMLElement, side: "left" | "right") {
     this.root = el("div", `bars ${side}`, parent);
@@ -47,11 +53,18 @@ class FighterBars {
     const hpWrap = el("div", "hp", this.root);
     this.crack = el("div", "crack", hpWrap);
     this.hp = el("div", "fill", hpWrap);
-    const fWrap = el("div", "firmeza", this.root);
-    this.firmeza = el("div", "fill", fWrap);
+    // Estructura (antes Firmeza): baja con golpes, bloqueos y contras; a cero, Remate.
+    this.fWrap = el("div", "firmeza", this.root);
+    this.firmeza = el("div", "fill", this.fWrap);
     const segWrap = el("div", "energy", this.root);
     for (let i = 0; i < 3; i++) this.segs.push(el("div", "seg", segWrap));
+    // Recurso de firma (Calor / Gracia).
+    this.gaugeWrap = el("div", "gauge", this.root);
+    this.gaugeLabel = el("div", "glabel", this.gaugeWrap);
+    const gbar = el("div", "gbar", this.gaugeWrap);
+    this.gaugeFill = el("div", "gfill", gbar);
     this.status = el("div", "status", this.root);
+    this.rank = el("div", `style-rank ${side}`, parent.parentElement ?? parent);
   }
 
   update(sim: MatchSimulation, f: Fighter, who: string): void {
@@ -63,6 +76,34 @@ class FighterBars {
     const fr = Math.max(0, f.firmeza / f.def.maxFirmeza);
     this.firmeza.style.width = `${100 * fr}%`;
     this.firmeza.style.background = fr > 0.5 ? "#4ad6ff" : fr > 0.25 ? "#ffb347" : "#ff4d4d";
+    this.fWrap.classList.toggle("danger", fr < 0.25 || f.state === "GuardBroken");
+    const st = f.def.style;
+    this.gaugeWrap.style.display = st ? "" : "none";
+    if (st) {
+      const burst = f.burstTicks > 0;
+      this.gaugeLabel.textContent = burst ? st.burstName.toUpperCase() : st.gaugeName.toUpperCase();
+      this.gaugeFill.style.width = `${Math.min(100, (100 * f.gauge) / R.gaugeMax)}%`;
+      this.gaugeWrap.className = `gauge ${st.kind}${burst ? " burst" : ""}`;
+    }
+    // Rango de estilo (D → SSS).
+    const names = ["D", "C", "B", "A", "S", "SS", "SSS"];
+    const r = f.styleRank;
+    const show = f.styleScore > 5;
+    this.rank.style.opacity = show ? "1" : "0";
+    if (r !== this.lastRank) {
+      this.rank.innerHTML = `<b>${names[r]}</b><i></i>`;
+      this.rank.className = `style-rank ${this.root.classList.contains("left") ? "left" : "right"} r${r}`;
+      if (r > this.lastRank && this.lastRank >= 0) {
+        this.rank.classList.remove("pop");
+        void this.rank.offsetWidth;
+        this.rank.classList.add("pop");
+      }
+      this.lastRank = r;
+    }
+    const lo = R.styleRanks[r];
+    const hi = R.styleRanks[r + 1] ?? R.styleMax;
+    const bar = this.rank.querySelector("i") as HTMLElement | null;
+    if (bar) bar.style.width = `${Math.max(0, Math.min(100, (100 * (f.styleScore - lo)) / Math.max(1, hi - lo)))}%`;
     this.segs.forEach((s, i) => {
       const fill = Math.max(0, Math.min(1, (f.energy - i * R.energySegment) / R.energySegment));
       s.style.setProperty("--fill", `${fill * 100}%`);
@@ -91,6 +132,8 @@ export class Hud {
   private calloutUntil = 0;
   private readonly flash: HTMLDivElement;
   private readonly combos: [HTMLDivElement, HTMLDivElement];
+  private readonly prompt: HTMLDivElement;
+  private readonly letterbox: HTMLDivElement;
 
   constructor(root: HTMLElement) {
     const top = el("div", "top", root);
@@ -102,8 +145,29 @@ export class Hud {
     this.callout = el("div", "callout", root);
     this.flash = el("div", "flash", root);
     this.combos = [el("div", "combo-count left", root), el("div", "combo-count right", root)];
+    this.prompt = el("div", "prompt", root);
+    this.letterbox = el("div", "letterbox", root);
+    el("div", "lb-top", this.letterbox);
+    el("div", "lb-bottom", this.letterbox);
     this.panel = el("div", "panel training", root);
     this.help = el("div", "panel help", root);
+  }
+
+  /** Aviso flotante sobre un luchador (posición en píxeles de pantalla) o null para ocultarlo. */
+  setPrompt(text: string | null, x = 0, y = 0): void {
+    if (!text) {
+      this.prompt.classList.remove("on");
+      return;
+    }
+    if (this.prompt.textContent !== text) this.prompt.textContent = text;
+    this.prompt.style.left = `${x}px`;
+    this.prompt.style.top = `${y}px`;
+    this.prompt.classList.add("on");
+  }
+
+  /** Bandas de cine (Remate). */
+  setCinematic(on: boolean): void {
+    this.letterbox.classList.toggle("on", on);
   }
 
   setHelp(html: string): void {

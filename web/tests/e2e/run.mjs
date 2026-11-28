@@ -125,6 +125,12 @@ try {
   await shot(p3, "10_pausa");
   await p3.keyboard.press("Escape"); await sleep(200);
   check("Esc en la pausa continúa", !(await menuOn()) && !(await p3.evaluate(() => window.__umbral.game.paused)));
+  // Combate v2: Estructura rota → Remate con Fuerte (P1 = ARIANA, F Rápida, G Fuerte en el teclado compartido).
+  await p3.evaluate(() => { const g = window.__umbral.game; const s = g.sim.current; s.resetPositions(); s.fighters[0].position.x = -0.65; s.fighters[1].position.x = 0.65; s.fighters[0].position.z = 0; s.fighters[1].position.z = 0; const d = s.fighters[1]; d.firmeza = 1; d.ticksSinceBlock = 0; });
+  await p3.keyboard.press("KeyF"); await sleep(250); await p3.keyboard.press("KeyG"); await sleep(1500);
+  const v2 = await p3.evaluate(() => ({ ...window.__umbral.game.counters }));
+  check("Estructura rota → Remate cinematográfico", v2.structureBreaks >= 1 && v2.remates >= 1, `roturas=${v2.structureBreaks} remates=${v2.remates}`);
+  await shot(p3, "11b_remate");
   // K.O. de NICO: el cuerpo con piel sigue al ragdoll.
   await p3.evaluate(() => { const g = window.__umbral.game; g.setAutoplay(true); g.sim.current.fighters[1].health = 20; });
   const t0 = Date.now();

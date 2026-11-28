@@ -340,6 +340,14 @@ export class Menu {
       <p>Adelante/atrás + botón = variante · Fuerte adelante = Quiebre · Fuerte atrás = Lanzador</p>
       <p>Fuerte+Poder: Resonancia (1 por ronda); dentro: Descarga, o Definitiva con 3 segmentos</p>
       <p>Guardia+Esquiva recibiendo: Liberación · Poder+Esquiva en Resonancia: Impulso</p>
+      <h3>Combate v2</h3>
+      <p><b>Estructura</b>: baja al recibir golpes, bloquear o ser contrarrestado. A cero, el rival queda roto: <b>Fuerte cerca = REMATE</b>.</p>
+      <p><b>Esquiva perfecta</b>: esquiva justo antes del golpe (cámara lenta). Tras ella o tras una contra, <b>Rápida = respuesta</b>.</p>
+      <p><b>EX</b>: un especial (Poder) cancelado tras un golpe que conecta gasta 1 segmento y sale potenciado.</p>
+      <p><b>Pausa</b>: espera un instante antes del siguiente botón y el combo sigue por otra rama. Rival en el aire: Fuerte = remate aéreo.</p>
+      <p><b>NICO</b> · Ritmo: encadena justo al final de cada golpe (<i>a tiempo</i>) para llenar el <b>Calor</b> → Pala ardiente.</p>
+      <p><b>ARIANA</b> · Eco: esquivas perfectas, contras y variedad llenan la <b>Gracia</b> → Eco dorado (cada golpe se repite en luz).</p>
+      <p>El <b>rango de estilo</b> (D → SSS) premia la variedad y da más energía.</p>
       <p>Esc / P / Start: pausa · R reiniciar partida</p>
       <div class="actions"><button data-act="back">Volver (Esc)</button></div></div>`;
   }

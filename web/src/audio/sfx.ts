@@ -74,6 +74,27 @@ export class Sfx {
       return Math.sin(phase) * Math.sin(Math.PI * (1 - env)) * 0.45;
     }));
     this.buffers.set("ronda", tone(0.4, 660, 0.4, 0, 990));
+    // Golpe a tiempo: tic brillante y corto (metrónomo).
+    this.buffers.set("beat", this.make(0.07, (t, env) => (Math.sin(2 * Math.PI * 2093 * t) * 0.7 + Math.sin(2 * Math.PI * 4186 * t) * 0.3) * Math.exp(-t * 60) * env * 0.7));
+    // Esquiva: soplo de aire que barre en frecuencia.
+    let wl = 0;
+    this.buffers.set("whoosh", this.make(0.28, (t, env, rnd) => {
+      const c = 0.04 + 0.5 * Math.sin(Math.PI * (t / 0.28));
+      wl = wl + (rnd() - wl) * c;
+      return wl * Math.sin(Math.PI * (1 - env)) * 0.9;
+    }));
+    // EX / Remate: subida de energía.
+    let ph = 0;
+    this.buffers.set("ex", this.make(0.32, (t, env, rnd) => {
+      ph += (2 * Math.PI * (300 + 1400 * (t / 0.32) ** 2)) / this.ctx!.sampleRate;
+      return (Math.sin(ph) * 0.6 + rnd() * 0.15) * Math.sin(Math.PI * (1 - env)) * 0.6;
+    }));
+    // Golpe final del Remate: estruendo grave con cola.
+    this.buffers.set("remate", this.make(0.9, (t, env, rnd) => {
+      const body = Math.sin(2 * Math.PI * 70 * t * (1 - 0.4 * t)) * Math.exp(-t * 4);
+      const crack = rnd() * Math.exp(-t * 25);
+      return Math.max(-1, Math.min(1, (body * 1.2 + crack * 0.8) * env));
+    }));
     // "Cristal": campanilla brillante (golpes de luz de ARIANA).
     this.buffers.set("cristal", this.make(0.35, (t, env, rnd) => {
       const bell = Math.sin(2 * Math.PI * 1760 * t) * 0.5 + Math.sin(2 * Math.PI * 2637 * t) * 0.3 + Math.sin(2 * Math.PI * 3520 * t) * 0.2;

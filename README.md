@@ -14,6 +14,10 @@ Al abrirlo aparece el **menú de inicio**: Versus CPU, **Versus 2 jugadores** (m
 - **Sin mandos** (teclado compartido): Jugador 1 `WASD` + `F` Rápida · `G` Fuerte · `H` Poder · `V` Guardia · `B` Esquiva · `T` Fuerte+Poder. Jugador 2 `flechas` + `K` Rápida · `L` Fuerte · `Ñ` Poder · `,` Guardia · `.` Esquiva · `O` Fuerte+Poder (o el teclado numérico).
 - **Con 1 mando:** Jugador 1 teclado (`WASD` + `J K L`, `Espacio` Guardia, `I` Esquiva, `O`), Jugador 2 el mando. **Con 2 mandos:** uno por jugador. Se ajusta solo al conectarlos.
 - `Esc` / `Start`: pausa con revancha y vuelta al menú.
+- **Combate v2** ([docs/COMBATE_V2.md](docs/COMBATE_V2.md)):
+  - Esquiva justo antes del golpe para la esquiva perfecta; tras ella o una contra, Rápida da la respuesta.
+  - Un especial tras un golpe que conecta sale como EX.
+  - Con la Estructura del rival a cero, Fuerte cerca hace el **Remate**.
 
 Opciones en la URL (añádelas tras `index.html`, p. ej. `UMBRAL_graybox_fase1.html?calidad=alto`):
 `calidad=bajo|medio|alto` · `camara=A|B|C` · `entrenamiento=1` · `auto=1` (CPU contra CPU) · `directo=1` (sin menú) · `webgpu=1`
@@ -23,7 +27,7 @@ Opciones en la URL (añádelas tras `index.html`, p. ej. `UMBRAL_graybox_fase1.h
 cd web
 npm install
 npm run dev        # abre el juego con recarga instantánea
-npm test           # 72 tests de la simulación y la animación
+npm test           # 84 tests de la simulación, el combate v2 y la animación
 npm run build && npm run e2e   # prueba automática con capturas
 npm run build:single           # genera el HTML de un solo archivo
 ```

@@ -101,6 +101,12 @@ export class InputBuffer {
     return this.has(a, tick) && this.has(b, tick);
   }
 
+  /** Tick de la última pulsación pendiente del botón (o -infinito). */
+  pressedAt(button: Buttons): number {
+    const i = ALL_BUTTONS.indexOf(button);
+    return i >= 0 ? this.pressTick[i] : InputBuffer.never;
+  }
+
   consume(buttons: Buttons): void {
     for (let i = 0; i < ALL_BUTTONS.length; i++) {
       if (buttons & ALL_BUTTONS[i]) this.pressTick[i] = InputBuffer.never;
