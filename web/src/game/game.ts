@@ -115,8 +115,17 @@ export class Game {
 
   // ------------------------------------------------------------------ Bucle
 
-  frame(dt: number): void {
+  frame(realDt: number): void {
     const sim = this.sim.current;
+    // Cámara lenta del K.O.: la simulación, la animación y la física van más despacio un instante.
+    let dt = realDt;
+    if (this.slowmo > 0) {
+      this.slowmo -= realDt;
+      dt = realDt * 0.3;
+      if (this.slowmo <= 0) this.physics.setTimeScale(1);
+    }
+    this.adaptQuality(realDt);
+    this.updateImpactFx(realDt);
     if (!this.paused) {
       const ticks = this.clock.advance(dt);
       for (let i = 0; i < ticks; i++) this.tick();
@@ -159,6 +168,10 @@ export class Game {
   private ragdollOwner = -1;
   private occluders: Mesh[] = [];
   private debugAnimate = false;
+  private slowmo = 0;
+  private aberration = 0;
+  private fpsLow = 0;
+  private adaptiveStep = 0;
 
   private tick(): void {
     const sim = this.sim.current;
@@ -200,6 +213,21 @@ export class Game {
         this.sfx.hit(e.outcome, e.intensity);
         const k = e.intensity as number;
         const dir = toWorld(e.direction, 0);
+        // Acabado de impacto: chispas estiradas, golpe de cámara, aberración cromática y destello.
+        if (e.outcome === "Hit" || e.outcome === "GuardBreak") {
+          if (k >= 1) this.fx.streaks(point, dir, k >= 2 ? new Color3(1, 0.65, 0.25) : new Color3(0.9, 0.9, 1), 10 + k * 8, k);
+          if (k >= 2 || e.counterHit) {
+            this.camera.kick(-0.05 - 0.03 * (k - 2) - (e.counterHit ? 0.03 : 0), 0.22);
+            this.aberration = Math.max(this.aberration, 25 + 20 * (k - 2));
+          }
+          if (k >= 3) this.hud.flashScreen(0.35, 140);
+          if (e.counterHit) {
+            this.hud.showCallout("¡CONTRA!");
+            this.hud.flashScreen(0.12, 80);
+            this.fx.shockwave(point, new Color3(1, 0.85, 0.3), 2.2, 0.25);
+          }
+          if (e.outcome === "GuardBreak") this.hud.showCallout("¡GUARDIA ROTA!", "break");
+        }
         if (e.outcome === "Hit" || e.outcome === "GuardBreak") {
           this.counters.hits += e.outcome === "Hit" ? 1 : 0;
           this.counters.guardBreaks += e.outcome === "GuardBreak" ? 1 : 0;
@@ -232,6 +260,8 @@ export class Game {
         } else if (e.outcome === "Parried") {
           this.counters.parries++;
           this.views[e.attacker].hitFlash(4);
+          this.hud.showCallout("¡CONTRAATAQUE!");
+          this.camera.kick(-0.04, 0.2);
           this.physics.radialImpulse(point, 3, 6);
         }
         break;
@@ -289,6 +319,10 @@ export class Game {
           else this.physics.spawnRagdoll(new Vector3(p.x, Math.max(0, p.y), p.z), v.yaw(ko), ko.def.bodyHeight, P_COLORS[ko.index].scale(0.8), this.lastHitDir[ko.index], this.lastHitStrength[ko.index]);
           this.ragdollOwner = ko.index;
           this.camera.addShake(0.12, 0.3);
+          this.camera.zoomHold(-0.12, 1.2);
+          this.hud.flashScreen(0.45, 200);
+          this.slowmo = 1.0;
+          this.physics.setTimeScale(0.3);
         }
         break;
       }
@@ -298,6 +332,41 @@ export class Game {
         break;
       default:
         break;
+    }
+  }
+
+  /** Pulso de aberración cromática que decae (impactos fuertes). */
+  private updateImpactFx(dt: number): void {
+    const p = this.bundle.pipeline;
+    if (!p) return;
+    if (this.aberration > 0.5) {
+      p.chromaticAberrationEnabled = true;
+      p.chromaticAberration.aberrationAmount = this.aberration;
+      this.aberration *= Math.exp(-dt * 12);
+    } else if (p.chromaticAberrationEnabled) {
+      p.chromaticAberrationEnabled = false;
+      this.aberration = 0;
+    }
+  }
+
+  /**
+   * Calidad adaptativa: si los FPS se mantienen bajos, se quitan primero la oclusión ambiental (SSAO)
+   * y luego se reduce la resolución interna. Se avisa con un mensaje.
+   */
+  private adaptQuality(dt: number): void {
+    if (this.paused || this.opts.renderer === "test") return;
+    const fps = this.engine.getFps();
+    this.fpsLow = fps < 40 ? this.fpsLow + dt : Math.max(0, this.fpsLow - dt);
+    if (this.fpsLow < 3 || this.adaptiveStep >= 2) return;
+    this.fpsLow = 0;
+    this.adaptiveStep++;
+    if (this.adaptiveStep === 1 && this.bundle.ssao) {
+      this.scene.postProcessRenderPipelineManager.detachCamerasFromRenderPipeline("ssao", this.camera.camera);
+      this.hud.showToast("Calidad ajustada: sin oclusión ambiental", 2);
+    } else {
+      this.engine.setHardwareScalingLevel(1.35);
+      this.hud.showToast("Calidad ajustada: resolución interna reducida", 2);
+      this.adaptiveStep = 2;
     }
   }
 

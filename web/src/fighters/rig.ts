@@ -41,17 +41,22 @@ export class HumanoidRig {
   private readonly limbMeshes: Record<"handL" | "handR" | "footL" | "footR", Mesh[]>;
   readonly allMeshes: Mesh[] = [];
   joints: Joints | null = null;
+  /** Puntos que siguen a puños y pies (generadores de estelas). */
+  readonly ends: Record<"handL" | "handR" | "footL" | "footR", TransformNode>;
 
   constructor(scene: Scene, readonly body: CharacterBody, parent: TransformNode, shadows: ShadowGenerator | null) {
     this.root = new TransformNode("rig", scene);
     this.root.parent = parent;
     const d = body.dims;
     const c = body.colors;
+    // (La luz de borde la da una luz trasera opuesta a la cámara, ver render/scene.ts.)
+    const rim = body.dims.height > 1.9 ? new Color3(1, 0.62, 0.35) : new Color3(0.55, 0.8, 1);
     const mk = (name: string, rgb: [number, number, number], spec = 0.2): StandardMaterial => {
       const m = new StandardMaterial(name, scene);
       m.diffuseColor = new Color3(...rgb);
       m.specularColor = new Color3(spec, spec, spec);
-      m.specularPower = 24;
+      m.specularPower = 32;
+      void rim;
       return m;
     };
     this.mats = {
@@ -63,6 +68,10 @@ export class HumanoidRig {
       m.parent = this.root;
       m.material = this.mats[mat];
       shadows?.addShadowCaster(m);
+      // Contorno fino oscuro: silueta legible a cualquier distancia.
+      m.renderOutline = true;
+      m.outlineColor = new Color3(0.02, 0.02, 0.04);
+      m.outlineWidth = 0.012;
       this.allMeshes.push(m);
       return m;
     };
@@ -104,6 +113,12 @@ export class HumanoidRig {
       add(MeshBuilder.CreateBox("footR", { width: d.shinRadius * 1.7, height: d.ankleHeight * 1.1, depth: d.footLength }, scene), "boot"),
     ];
     this.limbMeshes = { handL: [foreL, this.hands[0]], handR: [foreR, this.hands[1]], footL: [shinL, this.feet[0]], footR: [shinR, this.feet[1]] };
+    const endNode = (n: string) => {
+      const t = new TransformNode(n, scene);
+      t.parent = this.root;
+      return t;
+    };
+    this.ends = { handL: endNode("endHandL"), handR: endNode("endHandR"), footL: endNode("endFootL"), footR: endNode("endFootR") };
     void upperL;
     void upperR;
   }
@@ -152,6 +167,8 @@ export class HumanoidRig {
       Quaternion.FromUnitVectorsToRef(Y, dir, m.rotationQuaternion);
       m.scaling.set(s * (1.05 - 0.15 * fist), s * (1.25 - 0.25 * fist), s * (0.55 + 0.45 * fist));
     }
+    this.ends.handL.position.copyFrom(this.hands[0].position);
+    this.ends.handR.position.copyFrom(this.hands[1].position);
     // Pies: del tobillo a la punta.
     for (const [i, ankle, toe] of [[0, j.ankleL, j.toeL], [1, j.ankleR, j.toeR]] as const) {
       const m = this.feet[i];
@@ -165,6 +182,8 @@ export class HumanoidRig {
       const upv = Vector3.Cross(f, right).normalize();
       m.rotationQuaternion = Quaternion.RotationQuaternionFromAxis(right, upv, f);
     }
+    this.ends.footL.position.copyFrom(this.feet[0].position);
+    this.ends.footR.position.copyFrom(this.feet[1].position);
     return j;
   }
 

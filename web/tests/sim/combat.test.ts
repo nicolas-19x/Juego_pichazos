@@ -33,7 +33,8 @@ describe("Combate", () => {
   it("la pulsación durante la recuperación sale en el primer tick libre", () => {
     const sim = newFight();
     place(sim, 4);
-    const total = 19; // eje_rapida
+    const r = getAction(sim.fighters[0].def, "eje_rapida")!;
+    const total = r.startup + r.active + r.recovery;
     run(sim, total - 3, press(Btn.Rapida));
     run(sim, 1, press(Btn.Rapida));
     run(sim, 2);
@@ -64,6 +65,21 @@ describe("Combate", () => {
     const ev = run(sim, q.startup + 2, press(Btn.Fuerte, 1), hold(Btn.Guardia));
     expect(has(ev, "HitResolved", "GuardBreak")).toBe(true);
     expect(sim.fighters[1].state).toBe("GuardBroken");
+  });
+
+  it("golpe de contra: interrumpir una acción hace más daño y aturde más", () => {
+    const sim = newFight();
+    place(sim, 1.2);
+    const rapida = act(sim, 0, "eje_rapida");
+    const ev = run(sim, 10, press(Btn.Rapida), press(Btn.Fuerte, 1)); // el rival prepara su quiebre
+    const hit = ev.find((e) => e.type === "HitResolved" && e.outcome === "Hit")!;
+    expect(hit.counterHit).toBe(true);
+    expect(hit.damage).toBe(Math.round(rapida.damage * sim.rules.counterHitDamage));
+    // Un golpe normal (sin acción del rival) no es de contra.
+    const sim2 = newFight();
+    place(sim2, 1.2);
+    const ev2 = run(sim2, 10, press(Btn.Rapida));
+    expect(ev2.find((e) => e.type === "HitResolved")!.counterHit).toBe(false);
   });
 
   it("la rápida interrumpe al quiebre", () => {

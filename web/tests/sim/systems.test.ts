@@ -49,14 +49,30 @@ describe("Combos", () => {
 
   it("la misma acción no se repite en una cadena", () => {
     const eje = createEje();
-    getAction(eje, "eje_rapida2")!.cancelInto.push(route(Btn.Rapida, "eje_rapida"));
+    // Ruta que intentaría volver a la primera acción de la cadena.
+    getAction(eje, "eje_rapida3")!.cancelInto.unshift(route(Btn.Rapida, "eje_rapida"));
     const sim = newFight(eje);
     place(sim, 1.1);
     run(sim, 8, press(Btn.Rapida));
     run(sim, 2, press(Btn.Rapida));
     run(sim, 9);
     run(sim, 1, press(Btn.Rapida));
-    expect(sim.fighters[0].action?.id).toBe("eje_rapida2");
+    expect(sim.fighters[0].action?.id).toBe("eje_rapida3");
+    run(sim, 10);
+    run(sim, 1, press(Btn.Rapida));
+    expect(sim.fighters[0].action?.id, "no puede volver a eje_rapida dentro de la cadena").not.toBe("eje_rapida");
+  });
+
+  it("cadena de tres golpes: Rápida → Rápida → Rápida", () => {
+    const sim = newFight();
+    place(sim, 1.0);
+    const ev = run(sim, 8, press(Btn.Rapida));
+    ev.push(...run(sim, 2, press(Btn.Rapida)));
+    ev.push(...run(sim, 9));
+    ev.push(...run(sim, 1, press(Btn.Rapida)));
+    ev.push(...run(sim, 14));
+    const ids = ev.filter((e) => e.type === "HitResolved" && e.outcome === "Hit").map((e) => e.actionId);
+    expect(ids).toEqual(["eje_rapida", "eje_rapida2", "eje_rapida3"]);
   });
 
   it("el lanzador solo lanza una vez por combo", () => {

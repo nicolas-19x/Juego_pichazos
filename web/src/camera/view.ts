@@ -18,6 +18,12 @@ export class CameraView {
   private snapNext = true;
   private shakeTime = 0;
   private shakeAmp = 0;
+  private kickFov = 0;
+  private appliedFovOffset = 0;
+  private kickTime = 0;
+  private kickDur = 0;
+  private hold = 0;
+  private holdFov = 0;
 
   constructor(scene: Scene) {
     this.camera = new FreeCamera("duelCam", new Vector3(0, 4, 10), scene);
@@ -40,6 +46,22 @@ export class CameraView {
     if (!this.shakeEnabled) return;
     this.shakeAmp = Math.max(this.shakeAmp, amp);
     this.shakeTime = Math.max(this.shakeTime, seconds);
+  }
+
+  /** Golpe de cámara: cambio breve del FOV (negativo = acercar) que vuelve solo. */
+  kick(fovDelta: number, seconds: number): void {
+    if (!this.shakeEnabled) return;
+    if (Math.abs(fovDelta) >= Math.abs(this.kickFov * (this.kickDur > 0 ? this.kickTime / this.kickDur : 0))) {
+      this.kickFov = fovDelta;
+      this.kickTime = seconds;
+      this.kickDur = seconds;
+    }
+  }
+
+  /** Acercamiento sostenido (cámara lenta del K.O.). */
+  zoomHold(fovDelta: number, seconds: number): void {
+    this.holdFov = fovDelta;
+    this.hold = seconds;
   }
 
   /** Dirección "derecha" de la cámara en el plano de la simulación. */
@@ -69,6 +91,7 @@ export class CameraView {
       this.look.copyFrom(targetLook);
       this.velocity.setAll(0);
       this.camera.fov = fov;
+      this.appliedFovOffset = 0;
       this.snapNext = false;
     } else {
       // Suavizado crítico amortiguado (equivalente a SmoothDamp, tiempo 0,12 s).
@@ -81,8 +104,23 @@ export class CameraView {
       this.velocity = this.velocity.subtract(temp.scale(omega)).scale(exp);
       this.base = targetPos.add(change.add(temp).scale(exp));
       this.look = Vector3.Lerp(this.look, targetLook, 1 - Math.exp(-12 * dt));
-      this.camera.fov += (fov - this.camera.fov) * (1 - Math.exp(-6 * dt));
+      const baseFov = this.camera.fov - this.appliedFovOffset;
+      this.camera.fov = baseFov + (fov - baseFov) * (1 - Math.exp(-6 * dt)) + this.appliedFovOffset;
     }
+
+    // Golpe de FOV y acercamiento sostenido (independientes del suavizado).
+    let fovOffset = 0;
+    if (this.kickTime > 0) {
+      this.kickTime -= dt;
+      const k = Math.max(0, this.kickTime / Math.max(1e-3, this.kickDur));
+      fovOffset += this.kickFov * k * k;
+    }
+    if (this.hold > 0) {
+      this.hold -= dt;
+      fovOffset += this.holdFov * Math.min(1, this.hold * 3);
+    }
+    this.camera.fov = Math.max(0.2, this.camera.fov + fovOffset - this.appliedFovOffset);
+    this.appliedFovOffset = fovOffset;
 
     let offset = Vector3.Zero();
     if (this.shakeTime > 0) {

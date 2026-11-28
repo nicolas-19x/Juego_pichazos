@@ -81,6 +81,35 @@ export class Effects {
     ps.start();
   }
 
+  /** Chispas estiradas en la dirección del golpe (velocidad visible, aspecto de impacto real). */
+  streaks(point: Vector3, direction: Vector3, color: Color3, count: number, power: number): void {
+    const ps = new ParticleSystem("streaks", count, this.scene);
+    ps.particleTexture = this.tex;
+    ps.emitter = point.clone();
+    ps.billboardMode = ParticleSystem.BILLBOARDMODE_STRETCHED;
+    ps.color1 = new Color4(1, 1, 1, 1);
+    ps.color2 = new Color4(color.r, color.g, color.b, 1);
+    ps.colorDead = new Color4(color.r, color.g, color.b, 0);
+    ps.minSize = 0.03;
+    ps.maxSize = 0.07;
+    ps.minScaleY = 2.5;
+    ps.maxScaleY = 5;
+    ps.minLifeTime = 0.08;
+    ps.maxLifeTime = 0.22;
+    ps.manualEmitCount = count;
+    ps.blendMode = ParticleSystem.BLENDMODE_ADD;
+    const d = direction.normalizeToNew();
+    ps.direction1 = d.add(new Vector3(-0.8, -0.4, -0.8));
+    ps.direction2 = d.add(new Vector3(0.8, 0.9, 0.8));
+    ps.minEmitPower = 4 + power * 2;
+    ps.maxEmitPower = 8 + power * 3;
+    ps.gravity = new Vector3(0, -9, 0);
+    ps.updateSpeed = 1 / 60;
+    ps.disposeOnStop = true;
+    ps.targetStopDuration = 0.3;
+    ps.start();
+  }
+
   /** Onda de choque: anillo emisivo que se expande en el suelo. */
   shockwave(point: Vector3, color: Color3, maxSize: number, life = 0.35): void {
     const mesh = MeshBuilder.CreateTorus("shock", { diameter: 1, thickness: 0.08, tessellation: 48 }, this.scene);

@@ -62,6 +62,16 @@ const ejeMoves: Record<string, MoveAnim> = {
       { at: 2.45, pose: { handL: P(0.1, 1.42, 0.42) }, ease: "out" },
     ],
   },
+  // Patada frontal: tercer golpe de la cadena, empuja con la pierna delantera.
+  eje_rapida3: {
+    limb: "footL",
+    keys: [
+      { at: 0.55, pose: { footL: P(0.1, 0.62, 0.3), kneeL: P(0, 0.5, 1), pelvis: P(0, 0.88, -0.02), spinePitch: -0.05, footR: P(-0.1, 0, -0.18) }, ease: "out" },
+      { at: 1.0, strike: "footL", pose: { spinePitch: -0.3, pelvis: P(0, 0.9, 0.05), kneeL: P(0, 1, 0.2), handL: P(0.15, 1.45, 0.2), handR: P(-0.12, 1.4, 0.05) }, ease: "in" },
+      { at: 2.0, strike: "footL", pose: { spinePitch: -0.3, pelvis: P(0, 0.9, 0.05), kneeL: P(0, 1, 0.2) } },
+      { at: 2.35, pose: { footL: P(0.12, 0.45, 0.45), kneeL: P(0, 0.5, 1), spinePitch: -0.1 }, ease: "out" },
+    ],
+  },
   // Cruzado de la mano trasera: gira cadera y hombros.
   eje_rapida2: {
     limb: "handR",
@@ -205,6 +215,16 @@ const bastionMoves: Record<string, MoveAnim> = {
       { at: 1.0, strike: "handL", pose: { chestYaw: -0.3, spinePitch: 0.25, pelvis: P(0, 0.9, 0.06), elbowL: P(1, 0.2, 0) }, ease: "in" },
       { at: 2.0, strike: "handL", pose: { chestYaw: -0.32, spinePitch: 0.25, pelvis: P(0, 0.9, 0.06), elbowL: P(1, 0.2, 0) } },
       { at: 2.45, pose: { handL: P(0.12, 1.48, 0.5), chestYaw: -0.15 }, ease: "out" },
+    ],
+  },
+  // Revés: golpe circular con la mano trasera, segundo de la cadena.
+  bastion_rapida2: {
+    limb: "handR",
+    keys: [
+      { at: 0.55, pose: { chestYaw: 0.75, handR: P(-0.35, 1.5, 0.05), elbowR: P(-1, 0.2, -0.6), spinePitch: 0.1 } },
+      { at: 1.0, strike: "handR", pose: { chestYaw: -0.6, hipYaw: -0.05, spinePitch: 0.25, pelvis: P(0, 0.9, 0.08), elbowR: P(-0.5, 0.5, 0.5), handL: P(0.25, 1.5, 0.25) }, ease: "in" },
+      { at: 2.0, strike: "handR", pose: { chestYaw: -0.65, hipYaw: -0.05, spinePitch: 0.25, pelvis: P(0, 0.9, 0.08), handL: P(0.25, 1.5, 0.25) } },
+      { at: 2.45, pose: { handR: P(0.1, 1.45, 0.45), chestYaw: -0.7 }, ease: "out" },
     ],
   },
   // Mazazo: ambos puños unidos por encima de la cabeza y golpe descendente muy pesado.

@@ -723,11 +723,14 @@ export class MatchSimulation {
 
     const push = hit.projectile ? hit.projectile.velocity.normalized : att.facing;
     let damage = 0;
+    let counterHit = false;
 
     switch (hit.outcome) {
       case "Hit": {
         const scaling = def.comboHits === 0 ? 1 : Math.max(R.minComboScaling, 1 - R.comboScalingStep * def.comboHits);
-        damage = roundEven(a.damage * scaling);
+        // Golpe de contra: interrumpir al rival mientras prepara o ejecuta su acción premia la lectura.
+        counterHit = def.state === "Action" && def.action !== null && def.actionTick <= lastActiveTick(def.action) && def.comboHits === 0;
+        damage = roundEven(a.damage * scaling * (counterHit ? R.counterHitDamage : 1));
         def.grieta = 0; // la grieta se vuelve permanente al recibir un golpe
         def.health -= damage;
         def.comboHits++;
@@ -750,7 +753,7 @@ export class MatchSimulation {
           def.verticalVelocity = R.knockdownPop;
           def.comboLaunches = R.maxLaunchesPerCombo;
         } else {
-          const hitstun = Math.max(R.minHitstun, a.hitstun - R.hitstunDecayPerHit * (def.comboHits - 1));
+          const hitstun = Math.max(R.minHitstun, a.hitstun - R.hitstunDecayPerHit * (def.comboHits - 1)) + (counterHit ? R.counterHitStun : 0);
           this.setTimedState(def, "Hitstun", hitstun);
         }
 
@@ -814,7 +817,7 @@ export class MatchSimulation {
         break;
     }
 
-    this.emitHit(att, def, a, hit, damage);
+    this.emitHit(att, def, a, hit, damage, counterHit);
 
     if (hit.outcome === "Hit" || hit.outcome === "Blocked" || hit.outcome === "Parried" || hit.outcome === "GuardBreak") {
       this.startAdvantageTracking(hit.outcome === "Parried" ? def.index : att.index, a.id);
@@ -828,10 +831,10 @@ export class MatchSimulation {
     this.emit(makeEvent({ type: "GuardBroken", attacker: att.index, defender: def.index, actionId: a.id, point: vec3FromGround(def.position, 1.2) }));
   }
 
-  private emitHit(att: Fighter, def: Fighter, a: ActionDefinition, hit: PendingHit, damage: number): void {
+  private emitHit(att: Fighter, def: Fighter, a: ActionDefinition, hit: PendingHit, damage: number, counterHit = false): void {
     this.emit(makeEvent({
       type: "HitResolved", attacker: att.index, defender: def.index, actionId: a.id, outcome: hit.outcome, intensity: a.intensity,
-      damage, comboHits: def.comboHits, fromProjectile: hit.projectile !== null, point: hit.point,
+      damage, comboHits: def.comboHits, fromProjectile: hit.projectile !== null, counterHit, point: hit.point,
       direction: hit.projectile ? hit.projectile.velocity.normalized : att.facing,
     }));
   }

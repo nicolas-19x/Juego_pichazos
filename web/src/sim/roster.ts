@@ -6,6 +6,38 @@
 import { Btn } from "./core";
 import { action, bind, character, HitIntensity, route, type CharacterDefinition } from "./data";
 
+
+/**
+ * Pase de ritmo (28-nov-2026): el creador notó el combate lento. Se acortan las recuperaciones,
+ * se acelera el arranque de los ataques pesados y se reducen las pausas de impacto, manteniendo
+ * hitstun y blockstun: así hay más ventaja, más enlaces y más fluidez. También se acelera el
+ * movimiento. Todos los valores siguen siendo hipótesis de prototipo.
+ */
+export const PACE = { recovery: 0.78, heavyStartup: 0.88, heavyStartupFrom: 12, hitStop: 0.75, walk: 1.3, dodge: 0.82 };
+
+function applyPace(c: CharacterDefinition): void {
+  for (const a of c.actions) {
+    if (a.role === "Impulso") continue;
+    a.recovery = Math.max(6, Math.round(a.recovery * PACE.recovery));
+    if (a.startup >= PACE.heavyStartupFrom) a.startup = Math.round(a.startup * PACE.heavyStartup);
+    a.hitStop = Math.max(2, Math.round(a.hitStop * PACE.hitStop));
+  }
+  c.walkForward *= PACE.walk;
+  c.walkBack *= PACE.walk;
+  c.sideWalk *= PACE.walk;
+  c.dodgeTicks = Math.round(c.dodgeTicks * PACE.dodge);
+  c.dodgeInvulnEnd = Math.round(c.dodgeInvulnEnd * PACE.dodge);
+  c.backstepTicks = Math.round(c.backstepTicks * PACE.dodge);
+}
+
+/** Rutas de combo: sustituye las cancelaciones de cada acción. */
+function setRoutes(c: CharacterDefinition, routes: Record<string, ReturnType<typeof route>[]>): void {
+  for (const [id, list] of Object.entries(routes)) {
+    const a = c.actions.find((x) => x.id === id);
+    if (a) a.cancelInto = list;
+  }
+}
+
 function addSystemActions(c: CharacterDefinition, p: string, resonar: number, descarga: number, definitiva: number, impulso: number): void {
   c.actions.push(
     action({
@@ -108,6 +140,24 @@ export function createEje(): CharacterDefinition {
     bind(Btn.Poder, "Adelante", "eje_asalto"),
     bind(Btn.Poder, "Atras", "eje_giro"),
   );
+
+  // Tercer golpe de la cadena: patada frontal que derriba (remate de la cadena básica).
+  c.actions.push(action({
+    id: "eje_rapida3", displayName: "Patada frontal", family: "Impacto", intensity: HitIntensity.Media,
+    startup: 8, active: 3, recovery: 18, reach: 1.0, hitHeight: 1.05, hitRadius: 0.45, lungeDistance: 0.25,
+    damage: 60, guardDamage: 12, hitstun: 22, blockstun: 14, pushbackHit: 1.3, pushbackBlock: 0.8, hitStop: 6,
+    causesKnockdown: true, energyGainOnHit: 20, energyGainOnBlock: 8,
+  }));
+  setRoutes(c, {
+    eje_rapida: [route(Btn.Rapida, "eje_rapida2"), route(Btn.Fuerte, "eje_lanzador", "Atras", false), route(Btn.Fuerte, "eje_fuerte"), route(Btn.Poder, "eje_asalto", "Adelante", false), route(Btn.Poder, "eje_proyectil")],
+    eje_rapida2: [route(Btn.Rapida, "eje_rapida3"), route(Btn.Fuerte, "eje_lanzador", "Atras", false), route(Btn.Fuerte, "eje_fuerte"), route(Btn.Poder, "eje_giro", "Atras", false), route(Btn.Poder, "eje_asalto", "Adelante", false), route(Btn.Poder, "eje_proyectil")],
+    eje_rapida3: [route(Btn.Poder, "eje_asalto", "Adelante", false), route(Btn.Poder, "eje_proyectil")],
+    eje_fuerte: [route(Btn.Poder, "eje_giro", "Atras", false), route(Btn.Poder, "eje_asalto", "Adelante", false), route(Btn.Poder, "eje_proyectil")],
+    eje_lanzador: [route(Btn.Rapida, "eje_remate"), route(Btn.Fuerte, "eje_remate"), route(Btn.Poder, "eje_proyectil")],
+    eje_quiebre: [route(Btn.Rapida, "eje_rapida"), route(Btn.Fuerte, "eje_lanzador", "Atras", false)],
+    eje_giro: [route(Btn.Poder, "eje_asalto", "Adelante", false)],
+  });
+  applyPace(c);
   return c;
 }
 
@@ -180,6 +230,23 @@ export function createBastion(): CharacterDefinition {
     bind(Btn.Poder, "Adelante", "bastion_embestida"),
     bind(Btn.Poder, "Atras", "bastion_pisoton"),
   );
+
+  // Segundo golpe de la cadena: revés con la mano trasera.
+  c.actions.push(action({
+    id: "bastion_rapida2", displayName: "Revés", family: "Rapida", intensity: HitIntensity.Media,
+    startup: 9, active: 3, recovery: 16, reach: 1.2, hitHeight: 1.4, hitRadius: 0.5,
+    damage: 55, guardDamage: 12, hitstun: 19, blockstun: 14, pushbackHit: 0.6, pushbackBlock: 0.7, hitStop: 6,
+    energyGainOnHit: 18, energyGainOnBlock: 7,
+  }));
+  setRoutes(c, {
+    bastion_rapida: [route(Btn.Rapida, "bastion_rapida2"), route(Btn.Fuerte, "bastion_lanzador", "Atras", false), route(Btn.Fuerte, "bastion_fuerte"), route(Btn.Poder, "bastion_embestida", "Adelante", false), route(Btn.Poder, "bastion_onda")],
+    bastion_rapida2: [route(Btn.Fuerte, "bastion_lanzador", "Atras", false), route(Btn.Fuerte, "bastion_fuerte"), route(Btn.Poder, "bastion_pisoton", "Atras", false), route(Btn.Poder, "bastion_embestida", "Adelante", false), route(Btn.Poder, "bastion_onda")],
+    bastion_fuerte: [route(Btn.Poder, "bastion_embestida", "Adelante", false), route(Btn.Poder, "bastion_onda")],
+    bastion_lanzador: [route(Btn.Fuerte, "bastion_remate"), route(Btn.Rapida, "bastion_remate")],
+    bastion_quiebre: [route(Btn.Rapida, "bastion_rapida"), route(Btn.Fuerte, "bastion_fuerte")],
+    bastion_pisoton: [route(Btn.Rapida, "bastion_rapida")],
+  });
+  applyPace(c);
   return c;
 }
 

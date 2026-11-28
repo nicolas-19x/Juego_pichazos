@@ -16,6 +16,15 @@ _Pendiente._ CPU: ? · GPU/VRAM: ? · RAM: ? · Windows (versión ?) · Mando: ?
 ## Decisiones vigentes
 Pilares y alcance del brief; cámara candidata diorama con eje de duelo (pendiente de A/B/C); combate de `COMBAT_DESIGN.md`; vertical slice EJE + BASTIÓN; web con Babylon.js + Havok; WebGL2 base; simulación propia determinista; física solo secundaria.
 
+## Ritmo, combos y acabado (28-nov-2026, segunda entrega)
+- **Ritmo:** recuperaciones −22 %, arranque de ataques pesados −12 %, hit stop −25 %, caminar +30 %, esquivas −18 % (`PACE` en `web/src/sim/roster.ts`). Hitstun y blockstun intactos → más ventaja y más enlaces.
+- **Golpe de contra:** interrumpir al rival en su preparación o fase activa da +15 % de daño y +6 ticks de aturdimiento, con aviso "¡CONTRA!".
+- **Combos nuevos:** tercer golpe en cada cadena (EJE Patada frontal, BASTIÓN Revés) y rutas de cancelación hacia giros, asaltos, embestidas, ondas y remates en el aire. Ejemplos: EJE Rápida·Rápida·Rápida · Rápida·Rápida·(atrás)Fuerte·Rápida (lanzador + remate) · Rápida·Fuerte·(adelante)Poder.
+- **Animación:** anticipación de salida rápida, golpe que acelera antes, vuelta a la guardia sin arrastre, latigazo al recibir (pico al 7 %), transiciones de 16–60 ms, rebote vivo en reposo, caminar con más zancada, contrarrotación del tronco y brazos.
+- **Acabado visual:** estelas en el miembro que golpea, chispas estiradas en la dirección del golpe, luz de recorte (contraluz) que sigue a la cámara, contorno fino de silueta, SSAO2 y nitidez en calidad alta, zoom de cámara y aberración cromática en impactos fuertes, destello de pantalla en definitivas y K.O., cámara lenta (×0,3) y acercamiento en el K.O., contador de combo grande y avisos (¡CONTRA!, ¡GUARDIA ROTA!, ¡CONTRAATAQUE!).
+- **Calidad alta por defecto** con ajuste automático: si los FPS bajan de 40 durante 3 s se quita la SSAO y después se reduce la resolución interna.
+- Tests: 72/72 (60 de simulación + 12 de animación). e2e 11/11. Hojas de poses revisadas.
+
 ## Cuerpos y animación (28-nov-2026)
 - **EJE y BASTIÓN son cuerpos humanoides articulados** (cadera, torso, cuello, cabeza, hombros, brazos, antebrazos, manos, muslos, piernas y pies), sin texturas. EJE mide 1,80 m y es esbelto; BASTIÓN mide 2,00 m y es corpulento y ancho de hombros.
 - **Animación procedural por poses clave con IK de dos huesos** (`web/src/fighters/`): cada ataque tiene preparación, golpe, seguimiento y recuperación, sincronizados con el frame data. **Durante la fase activa, la mano o el pie se colocan en el hitbox de la simulación**, verificado por test en los 26 ataques.

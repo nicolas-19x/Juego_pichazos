@@ -11,6 +11,8 @@ import { applyDelta, clonePose, easeIn, easeInOut, easeOut, lerpPose, v3, type P
 
 const ease = (e: Ease | undefined, t: number): number =>
   e === "in" ? easeIn(t) : e === "out" ? easeOut(t) : e === "linear" ? t : easeInOut(t);
+/** Por defecto, la anticipación (antes del golpe) sale rápido y se asienta: más viva que un inout. */
+const defaultEase = (at: number): Ease => (at <= 1 ? "out" : "inout");
 
 /** Tiempo normalizado de la acción: 0→1 preparación, 1→2 activa, 2→3 recuperación. */
 export function actionTime(a: ActionDefinition, tick: number): number {
@@ -52,10 +54,10 @@ export function evalMove(body: CharacterBody, a: ActionDefinition, u: number, en
         pose[k.strike] = strikeTarget(a, k.strike, "L");
       }
     }
-    keys.push({ at: k.at, pose, ease: k.ease, strike: k.strike });
+    keys.push({ at: k.at, pose, ease: k.ease ?? defaultEase(k.at), strike: k.strike });
     prev = base;
   }
-  if (keys[keys.length - 1].at < 3) keys.push({ at: 3, pose: stance, ease: "inout" });
+  if (keys[keys.length - 1].at < 3) keys.push({ at: 3, pose: stance, ease: "out" }); // vuelta a la guardia sin arrastrar
 
   let i = 1;
   while (i < keys.length - 1 && keys[i].at < u) i++;
@@ -119,7 +121,7 @@ export class FighterAnimator {
       this.blendFrom.bodyYaw = wrapAngle(this.blendFrom.bodyYaw);
       this.entry = this.blendFrom;
       this.blendT = 0;
-      this.blendDur = f.state === "Action" ? 0.0 : f.state === "Hitstun" || f.state === "GuardBroken" || f.state === "Blockstun" ? 0.03 : 0.1;
+      this.blendDur = f.state === "Action" ? 0.0 : f.state === "Hitstun" || f.state === "GuardBroken" || f.state === "Blockstun" ? 0.016 : 0.06;
       this.sourceKey = key;
     }
 
@@ -227,9 +229,9 @@ export class FighterAnimator {
   /** Reacción al golpe: latigazo hacia atrás proporcional a la intensidad y recuperación. */
   private hitReaction(s: Pose, prog: number): Pose {
     const k = this.hitIntensity;
-    const amp = 0.35 + 0.25 * Math.min(3, k);
-    // Pico rápido al principio (latigazo) y vuelta suave.
-    const curve = prog < 0.15 ? easeOut(prog / 0.15) : 1 - easeInOut((prog - 0.15) / 0.85) * 0.85;
+    const amp = 0.45 + 0.28 * Math.min(3, k);
+    // Latigazo casi instantáneo (pico al 7 %), pequeño rebote y vuelta firme a la guardia.
+    const curve = prog < 0.07 ? easeOut(prog / 0.07) : prog < 0.3 ? 1 - 0.25 * easeInOut((prog - 0.07) / 0.23) : 0.75 * (1 - easeInOut((prog - 0.3) / 0.7));
     const dir = this.hitFromBehind ? -1 : 1;
     return applyDelta(s, {
       pelvis: v3(0, s.pelvis.y - 0.05 * curve, s.pelvis.z - 0.12 * curve * dir),
@@ -242,35 +244,47 @@ export class FighterAnimator {
     });
   }
 
-  /** Locomoción: ciclo de pasos que avanza con la distancia recorrida (los pies no patinan). */
+  /** Locomoción: ciclo de pasos que avanza con la distancia recorrida (los pies no patinan) y rebote vivo en reposo. */
   private locomotion(base: Pose, vel: V3, dt: number, breathe: number): Pose {
     const fwd = vel.z;
     const side = vel.x;
     const speed = Math.hypot(fwd, side);
-    const target = Math.min(1, speed / 1.2);
-    this.walkAmount += (target - this.walkAmount) * Math.min(1, dt * 10);
-    this.sideAmount += ((speed > 0.05 ? side / speed : 0) - this.sideAmount) * Math.min(1, dt * 10);
-    const stride = 0.28 * (this.body.dims.height / 1.8);
+    const scaleH = this.body.dims.height / 1.8;
+    const heavy = this.body.dims.height > 1.9;
+    const target = Math.min(1, speed / 1.5);
+    this.walkAmount += (target - this.walkAmount) * Math.min(1, dt * 18);
+    this.sideAmount += ((speed > 0.05 ? side / speed : 0) - this.sideAmount) * Math.min(1, dt * 18);
+    const stride = 0.36 * scaleH;
     this.walkPhase += (speed * dt * Math.PI) / Math.max(0.1, stride);
 
     const p = clonePose(base);
-    p.pelvis = v3(p.pelvis.x, p.pelvis.y + breathe, p.pelvis.z);
-    p.handL = v3(p.handL.x, p.handL.y + breathe * 0.6, p.handL.z);
-    p.handR = v3(p.handR.x, p.handR.y + breathe * 0.6, p.handR.z);
+    // Reposo: rebote de pies (más ligero en EJE, más pesado y lento en BASTIÓN) y respiración.
+    const bounceRate = heavy ? 4.2 : 6.5;
+    const bounce = (Math.sin(this.time * bounceRate) * 0.5 + 0.5) * (heavy ? 0.018 : 0.03) * (1 - this.walkAmount);
+    p.pelvis = v3(p.pelvis.x, p.pelvis.y + breathe - bounce, p.pelvis.z);
+    p.handL = v3(p.handL.x, p.handL.y + breathe * 0.6 - bounce * 0.6, p.handL.z + Math.sin(this.time * bounceRate * 0.5) * 0.015);
+    p.handR = v3(p.handR.x, p.handR.y + breathe * 0.6 - bounce * 0.6, p.handR.z - Math.sin(this.time * bounceRate * 0.5) * 0.012);
+    p.spinePitch += bounce * 0.8;
     if (this.walkAmount < 0.02) return p;
 
     const w = this.walkAmount;
     const ph = this.walkPhase;
     const dirSign = fwd >= 0 ? 1 : -1;
     const lat = this.sideAmount;
-    const swing = (o: number) => Math.sin(ph + o) * stride * 0.5 * w;
-    const lift = (o: number) => Math.max(0, Math.cos(ph + o)) * 0.1 * w;
+    const swing = (o: number) => Math.sin(ph + o) * stride * 0.55 * w;
+    const lift = (o: number) => Math.max(0, Math.cos(ph + o)) * 0.15 * scaleH * w;
     const mvFwd = (1 - Math.abs(lat)) * dirSign;
     p.footL = v3(base.footL.x + swing(0) * lat, lift(0), base.footL.z + swing(0) * mvFwd);
     p.footR = v3(base.footR.x + swing(Math.PI) * lat, lift(Math.PI), base.footR.z + swing(Math.PI) * mvFwd);
-    p.pelvis = v3(p.pelvis.x, p.pelvis.y - Math.abs(Math.sin(ph)) * 0.025 * w, p.pelvis.z + 0.03 * w * dirSign);
-    p.spinePitch += 0.06 * w * dirSign;
-    p.chestYaw += Math.sin(ph) * 0.06 * w;
+    p.kneeL = v3(base.kneeL.x, base.kneeL.y + lift(0) * 2, base.kneeL.z);
+    p.kneeR = v3(base.kneeR.x, base.kneeR.y + lift(Math.PI) * 2, base.kneeR.z);
+    p.pelvis = v3(p.pelvis.x + Math.sin(ph) * 0.02 * w, p.pelvis.y - Math.abs(Math.cos(ph)) * 0.045 * w, p.pelvis.z + 0.05 * w * dirSign);
+    // El tronco se inclina hacia la marcha y contrarrota con los pasos; los puños acompañan.
+    p.spinePitch += 0.12 * w * dirSign;
+    p.chestYaw += Math.sin(ph) * 0.12 * w;
+    p.hipYaw -= Math.sin(ph) * 0.06 * w;
+    p.handL = v3(p.handL.x, p.handL.y - Math.abs(Math.sin(ph)) * 0.03 * w, p.handL.z - Math.sin(ph) * 0.06 * w);
+    p.handR = v3(p.handR.x, p.handR.y - Math.abs(Math.sin(ph)) * 0.03 * w, p.handR.z + Math.sin(ph) * 0.06 * w);
     return p;
   }
 }

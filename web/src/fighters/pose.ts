@@ -244,4 +244,5 @@ export function solvePose(p: Pose, dims: BodyDims): Joints {
 
 export const easeInOut = (t: number): number => (t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2);
 export const easeOut = (t: number): number => 1 - Math.pow(1 - t, 3);
-export const easeIn = (t: number): number => t * t * t;
+/** Aceleración hacia el contacto (más temprana que una cúbica: el golpe arranca antes y llega con chasquido). */
+export const easeIn = (t: number): number => t * t * (1.6 - 0.6 * t);

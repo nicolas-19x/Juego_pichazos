@@ -17,6 +17,7 @@ export function defaultRules() {
     resonanceChipRatio: 0.25, definitivaChipRatio: 0.2, parryWindowResonanceBonus: 4,
     liberationInvuln: 20, liberationPushDistance: 2.5, liberationStun: 16,
     pushbackTicks: 6, chordLeniencyTicks: 2,
+    counterHitDamage: 1.15, counterHitStun: 6,
     roundTicks: 99 * 60, roundsToWin: 2, maxRounds: 5, roundIntroTicks: 60, intermissionTicks: 120,
     arenaRadius: 8, startSeparation: 4,
   };
@@ -55,6 +56,8 @@ export interface CombatEvent {
   damage: number;
   comboHits: number;
   fromProjectile: boolean;
+  /** Golpe de contra: el defensor estaba preparando o ejecutando una acción. */
+  counterHit: boolean;
   point: Vec3;
   direction: Vec2;
   winner: number;
@@ -63,7 +66,7 @@ export interface CombatEvent {
 export function makeEvent(partial: Partial<CombatEvent> & { type: CombatEventType }): CombatEvent {
   return {
     tick: 0, attacker: -1, defender: -1, outcome: "None", intensity: HitIntensity.Leve, damage: 0, comboHits: 0,
-    fromProjectile: false, point: { x: 0, y: 0, z: 0 }, direction: Vec2.zero, winner: -1, ...partial,
+    fromProjectile: false, counterHit: false, point: { x: 0, y: 0, z: 0 }, direction: Vec2.zero, winner: -1, ...partial,
   };
 }
 

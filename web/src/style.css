@@ -30,3 +30,13 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0d0f17; col
 .panel { position: absolute; bottom: 14px; width: min(44vw, 520px); padding: 8px 10px; background: var(--panel); border: 1px solid rgba(255,255,255,0.08); border-radius: 6px; font-size: 11.5px; }
 .panel.training { left: 14px; } .panel.help { right: 14px; color: #d6dbe6; }
 .mono { font-family: ui-monospace, Consolas, monospace; white-space: pre; }
+.callout { position: absolute; top: 22%; left: 0; right: 0; text-align: center; font-size: 30px; font-weight: 900; letter-spacing: 3px; color: #ffe27a; text-shadow: 0 0 12px rgba(255, 200, 60, 0.8), 0 2px 4px #000; opacity: 0; transform: scale(1.4); transition: opacity 0.1s, transform 0.12s; }
+.callout.on { opacity: 1; transform: scale(1); }
+.callout.break { color: #ff7af2; text-shadow: 0 0 12px rgba(255, 60, 220, 0.8), 0 2px 4px #000; }
+.flash { position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; }
+.combo-count { position: absolute; top: 140px; display: flex; flex-direction: column; align-items: center; opacity: 0; transition: opacity 0.25s; text-shadow: 0 2px 6px #000; }
+.combo-count.left { left: 40px; } .combo-count.right { right: 40px; }
+.combo-count.on { opacity: 1; }
+.combo-count b { font-size: 54px; line-height: 1; color: #fff; }
+.combo-count span { font-size: 14px; font-weight: 800; letter-spacing: 4px; color: #ffb35c; }
+.combo-count i { font-style: normal; font-size: 12px; color: var(--dim); }

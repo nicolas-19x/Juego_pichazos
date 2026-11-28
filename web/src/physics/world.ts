@@ -86,6 +86,14 @@ export class PhysicsWorld {
     scene.onBeforePhysicsObservable.add(() => this.beforeStep());
   }
 
+  /** Cámara lenta de la física (K.O.): paso de mundo más corto que el tiempo real transcurrido. */
+  setTimeScale(scale: number): void {
+    // HavokPlugin expone el paso fijo; mientras dura la cámara lenta se usa en lugar del delta real.
+    const plugin = this.plugin as unknown as { _useDeltaForWorldStep: boolean };
+    plugin._useDeltaForWorldStep = scale === 1;
+    this.plugin.setTimeStep((1 / 60) * scale);
+  }
+
   // ------------------------------------------------------------------ Construcción
 
   private filter(agg: PhysicsAggregate, membership: number, collide: number): void {

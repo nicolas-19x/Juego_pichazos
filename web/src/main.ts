@@ -28,7 +28,7 @@ async function createEngine(canvas: HTMLCanvasElement, wantWebGPU: boolean): Pro
 async function main(): Promise<void> {
   window.__umbral = { ready: false };
   const params = new URLSearchParams(window.location.search);
-  const quality = (["bajo", "medio", "alto"].includes(params.get("calidad") ?? "") ? params.get("calidad") : "medio") as QualityLevel;
+  const quality = (["bajo", "medio", "alto"].includes(params.get("calidad") ?? "") ? params.get("calidad") : "alto") as QualityLevel;
   const cam = ({ A: "Lateral25D", B: "DioramaEjeDuelo", C: "ArenaLibre" } as Record<string, CameraMode>)[params.get("camara") ?? "B"] ?? "DioramaEjeDuelo";
 
   const canvas = document.getElementById("game") as HTMLCanvasElement;

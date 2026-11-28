@@ -3,7 +3,7 @@
  * el estado de la simulación. Se conservan el escudo de guardia (Firmeza), el aura de Resonancia,
  * la visualización de hitboxes y el parpadeo de invulnerabilidad.
  */
-import { Color3, MeshBuilder, PointLight, Scene, StandardMaterial, TransformNode, Vector3, type Mesh, type ShadowGenerator } from "@babylonjs/core";
+import { Color3, MeshBuilder, PointLight, Scene, StandardMaterial, TrailMesh, TransformNode, Vector3, type Mesh, type ShadowGenerator } from "@babylonjs/core";
 import { hasHitbox, isActiveAt, lastActiveTick } from "../sim/data";
 import type { Fighter } from "../sim/state";
 import { toWorld } from "../game/coords";
@@ -30,6 +30,8 @@ export class FighterView {
   private shake = 0;
   /** Ocultar el cuerpo (cuando el ragdoll lo sustituye). */
   hidden = false;
+  /** Estelas de puños y pies: aparecen solo en el golpe (y al final de la anticipación). */
+  private readonly trails: { key: "handL" | "handR" | "footL" | "footR"; mesh: TrailMesh; mat: StandardMaterial; alpha: number }[] = [];
 
   constructor(scene: Scene, fighter: Fighter, readonly baseColor: Color3, shadows: ShadowGenerator | null) {
     this.radius = fighter.def.bodyRadius;
@@ -37,6 +39,9 @@ export class FighterView {
     this.root = new TransformNode(`P${fighter.index + 1}`, scene);
     this.animator = new FighterAnimator(fighter.def.id);
     this.rig = new HumanoidRig(scene, this.animator.body, this.root, shadows);
+    // Los cuerpos no brillan: la capa de brillo queda para energía, estelas y chispas.
+    const glow = scene.effectLayers?.find((l) => l.getClassName() === "GlowLayer") as { addExcludedMesh?: (m: Mesh) => void } | undefined;
+    for (const m of this.rig.allMeshes) glow?.addExcludedMesh?.(m);
 
     this.guard = MeshBuilder.CreateTorus("guard", { diameter: 1, thickness: 0.05, tessellation: 40 }, scene);
     this.guard.parent = this.root;
@@ -57,6 +62,21 @@ export class FighterView {
     this.auraLight.diffuse = new Color3(1, 0.8, 0.35);
     this.auraLight.range = 5;
     this.auraLight.intensity = 0;
+
+    const trailColor = this.height > 1.9 ? new Color3(1, 0.55, 0.2) : new Color3(0.45, 0.8, 1);
+    for (const key of ["handL", "handR", "footL", "footR"] as const) {
+      const d = this.rig.body.dims;
+      const diameter = key.startsWith("hand") ? d.handSize * 1.3 : d.shinRadius * 2.2;
+      const mesh = new TrailMesh(`trail_${key}`, this.rig.ends[key], scene, diameter, 10, true);
+      const mat = new StandardMaterial(`trailMat_${key}`, scene);
+      mat.emissiveColor = trailColor;
+      mat.diffuseColor = Color3.Black();
+      mat.disableLighting = true;
+      mat.alpha = 0;
+      mat.backFaceCulling = false;
+      mesh.material = mat;
+      this.trails.push({ key, mesh, mat, alpha: 0 });
+    }
 
     this.hitbox = MeshBuilder.CreateSphere("hitbox", { diameter: 1, segments: 12 }, scene);
     this.hitboxMat = new StandardMaterial("hitboxMat", scene);
@@ -125,6 +145,14 @@ export class FighterView {
     const out = this.animator.update(f, frozen ? 0 : Math.min(0.999, alpha), local, frozen ? 0 : dt);
     this.rig.apply(out.pose);
     this.rig.highlight(out.windup, out.strike);
+    // Estelas: visibles en el golpe; se desvanecen rápido en la recuperación.
+    for (const t of this.trails) {
+      const striking = out.strike === t.key || (out.strike === "both" && t.key.startsWith("hand"));
+      const target = striking ? 0.7 : 0;
+      t.alpha += (target - t.alpha) * Math.min(1, (striking ? 40 : 10) * Math.max(dt, 1 / 120));
+      t.mat.alpha = t.alpha;
+      t.mesh.isVisible = t.alpha > 0.02 && !this.hidden;
+    }
 
     let tint = Color3.Black();
     if (this.flash > 0) tint = new Color3(0.8, 0.8, 0.8);
@@ -176,6 +204,10 @@ export class FighterView {
   }
 
   dispose(): void {
+    for (const t of this.trails) {
+      t.mesh.dispose();
+      t.mat.dispose();
+    }
     this.rig.dispose();
     this.root.dispose();
     this.hitbox.dispose();

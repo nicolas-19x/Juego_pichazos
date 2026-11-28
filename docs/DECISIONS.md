@@ -34,3 +34,7 @@
 | 28-nov-2026 | Cuerpos humanoides procedurales (piezas + IK de dos huesos) en lugar de modelos importados | Graybox | Modelos glTF (Mixamo, Quaternius) | Sin descargas ni licencias. Claude puede verificar cada pose con capturas. La mano o el pie coincide con el hitbox. Se sustituirá por modelos riggeados en la Fase 3 |
 | 28-nov-2026 | Animación muestreada por el tick de la acción (línea de tiempo normalizada preparación/activa/recuperación) | Confirmada | Clips con duración propia | La animación se ajusta sola al cambiar el frame data y nunca decide el combate |
 | 28-nov-2026 | Capas con física desactivadas por defecto | Temporal | Mantenerlas | Distraían de los cuerpos; se reactivan en `PHYSICS_QUALITY` |
+| 28-nov-2026 | Pase de ritmo global (`PACE`) sobre el frame data | Hipótesis | Reescribir cada número | El creador notó el combate lento; un factor documentado es fácil de ajustar tras jugar |
+| 28-nov-2026 | Golpe de contra (+15 % daño, +6 ticks) | Hipótesis | Sin contra | Premia la lectura e interrumpir; da fluidez y variedad de combos |
+| 28-nov-2026 | La simulación TypeScript es la fuente de verdad; el C# de Unity queda desactualizado a propósito | Confirmada | Mantener ambas | Unity está archivado |
+| 28-nov-2026 | Luz de recorte con luz direccional opuesta a la cámara (no fresnel) | Confirmada | Fresnel emisivo | El fresnel iluminaba todo el cuerpo y la capa de brillo lo amplificaba |

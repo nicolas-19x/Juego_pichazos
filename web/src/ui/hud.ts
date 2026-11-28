@@ -86,6 +86,10 @@ export class Hud {
   private readonly panel: HTMLDivElement;
   private readonly help: HTMLDivElement;
   private toastUntil = 0;
+  private readonly callout: HTMLDivElement;
+  private calloutUntil = 0;
+  private readonly flash: HTMLDivElement;
+  private readonly combos: [HTMLDivElement, HTMLDivElement];
 
   constructor(root: HTMLElement) {
     const top = el("div", "top", root);
@@ -94,6 +98,9 @@ export class Hud {
     this.timer = el("div", "timer", center);
     this.sub = el("div", "sub", center);
     this.toast = el("div", "toast", root);
+    this.callout = el("div", "callout", root);
+    this.flash = el("div", "flash", root);
+    this.combos = [el("div", "combo-count left", root), el("div", "combo-count right", root)];
     this.panel = el("div", "panel training", root);
     this.help = el("div", "panel help", root);
     this.help.innerHTML = `
@@ -116,7 +123,39 @@ export class Hud {
     this.toastUntil = performance.now() + seconds * 1000;
   }
 
+  /** Aviso corto (¡CONTRA!, ¡QUIEBRE!...). */
+  showCallout(text: string, cls = ""): void {
+    this.callout.textContent = text;
+    this.callout.className = `callout on ${cls}`;
+    this.calloutUntil = performance.now() + 650;
+  }
+
+  /** Destello de pantalla (impactos muy fuertes y K.O.). */
+  flashScreen(opacity: number, ms = 90): void {
+    this.flash.style.transition = "none";
+    this.flash.style.opacity = String(opacity);
+    requestAnimationFrame(() => {
+      this.flash.style.transition = `opacity ${ms}ms ease-out`;
+      this.flash.style.opacity = "0";
+    });
+  }
+
   update(sim: MatchSimulation, info: HudInfo): void {
+    if (this.calloutUntil && performance.now() > this.calloutUntil) {
+      this.callout.classList.remove("on");
+      this.calloutUntil = 0;
+    }
+    // Contador de combo grande en el lado del atacante.
+    sim.fighters.forEach((def) => {
+      const box = this.combos[1 - def.index];
+      const show = def.comboHits >= 2 && def.isInComboState;
+      if (show) {
+        box.innerHTML = `<b>${def.comboHits}</b><span>GOLPES</span><i>${def.comboDamage} daño</i>`;
+        box.classList.add("on");
+      } else if (box.classList.contains("on") && def.isActionable) {
+        box.classList.remove("on");
+      }
+    });
     this.bars[0].update(sim, sim.fighters[0], "P1");
     this.bars[1].update(sim, sim.fighters[1], info.p2Label);
     this.timer.textContent = info.training ? "∞" : String(Math.ceil(Math.max(0, sim.roundTicksLeft) / TICKS_PER_SECOND));

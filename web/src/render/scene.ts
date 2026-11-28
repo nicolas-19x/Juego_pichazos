@@ -4,7 +4,7 @@
  */
 import {
   Color3, Color4, DefaultRenderingPipeline, DirectionalLight, GlowLayer, HemisphericLight, ImageProcessingConfiguration,
-  MeshBuilder, Scene, ShadowGenerator, StandardMaterial, Vector3, type AbstractEngine, type Camera, type Mesh,
+  MeshBuilder, SSAO2RenderingPipeline, Scene, ShadowGenerator, StandardMaterial, Vector3, type AbstractEngine, type Camera, type Mesh,
 } from "@babylonjs/core";
 
 export type QualityLevel = "bajo" | "medio" | "alto";
@@ -14,6 +14,7 @@ export interface SceneBundle {
   shadows: ShadowGenerator | null;
   glow: GlowLayer;
   pipeline: DefaultRenderingPipeline | null;
+  ssao: SSAO2RenderingPipeline | null;
 }
 
 export function createScene(engine: AbstractEngine): Scene {
@@ -44,11 +45,17 @@ export function setupLighting(scene: Scene, camera: Camera, quality: QualityLeve
   fill.intensity = 0.55;
   fill.diffuse = new Color3(0.85, 0.9, 1);
   fill.specular = new Color3(0.2, 0.2, 0.2);
+  // Luz de recorte (contraluz): viene desde detrás de los luchadores hacia la cámara y dibuja las siluetas.
+  const rimLight = new DirectionalLight("rim", new Vector3(0, -0.4, -1), scene);
+  rimLight.intensity = 1.1;
+  rimLight.diffuse = new Color3(0.6, 0.78, 1);
+  rimLight.specular = new Color3(0.9, 0.95, 1);
   scene.onBeforeRenderObservable.add(() => {
     const cam = scene.activeCamera;
     if (!cam) return;
     const dir = cam.getForwardRay(1).direction;
     fill.direction.set(dir.x, dir.y - 0.35, dir.z);
+    rimLight.direction.set(-dir.x, -0.55, -dir.z);
   });
 
   let shadows: ShadowGenerator | null = null;
@@ -80,7 +87,21 @@ export function setupLighting(scene: Scene, camera: Camera, quality: QualityLeve
     pipeline.imageProcessing.vignetteEnabled = true;
     pipeline.imageProcessing.vignetteWeight = 1.6;
   }
-  return { scene, shadows, glow, pipeline };
+  // Oclusión ambiental (SSAO2): asienta a los luchadores en el suelo y da volumen a los cuerpos.
+  let ssao: SSAO2RenderingPipeline | null = null;
+  if (quality === "alto") {
+    ssao = new SSAO2RenderingPipeline("ssao", scene, { ssaoRatio: 0.5, blurRatio: 0.5 }, [camera]);
+    ssao.radius = 1.2;
+    ssao.totalStrength = 1.1;
+    ssao.samples = 16;
+    ssao.maxZ = 60;
+    if (pipeline) {
+      pipeline.sharpenEnabled = true;
+      pipeline.sharpen.edgeAmount = 0.25;
+      pipeline.bloomWeight = 0.4;
+    }
+  }
+  return { scene, shadows, glow, pipeline, ssao };
 }
 
 /** Arena circular con muro bajo, anillos de distancia y pilares de referencia (visual). */

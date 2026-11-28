@@ -12,7 +12,7 @@ export const TICK_SECONDS = 1 / TICKS_PER_SECOND;
  */
 export class CombatClock {
   /** Máximo de ticks por frame (evita la "espiral de la muerte" tras un parón). */
-  maxTicksPerAdvance = 5;
+  maxTicksPerAdvance = 8;
   totalTicks = 0;
   private accumulator = 0;
 
