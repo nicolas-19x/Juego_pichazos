@@ -47,6 +47,8 @@ El documento rector es [docs/PROMPT_MAESTRO_WEB.md](docs/PROMPT_MAESTRO_WEB.md).
 | [docs/QA_TEST_PLAN.md](docs/QA_TEST_PLAN.md) | Tests automáticos y protocolo de la prueba de cámara A/B/C |
 | [docs/DECISIONS.md](docs/DECISIONS.md) | Registro de decisiones |
 | [docs/TASKS.md](docs/TASKS.md) | Tareas priorizadas |
+| [docs/HANDOFF_PERSONAJES.md](docs/HANDOFF_PERSONAJES.md) | Traspaso: cómo seguir mejorando a NICO y ARIANA y prepararlos para Mixamo |
+| [CLAUDE.md](CLAUDE.md) | Instrucciones para Claude: mapa del repositorio, comandos y reglas |
 
 ## Créditos de recursos
 - Escenario: panorama "Ninomaru Teien" (Greg Zaal) y texturas "cobblestone_04" y "gravel", de [Poly Haven](https://polyhaven.com) — licencia CC0.
