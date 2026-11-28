@@ -1,6 +1,6 @@
 /**
  * Arranque: motor (WebGL2 por defecto; WebGPU con ?webgpu=1 si está disponible), Havok y juego.
- * Parámetros de URL: calidad=bajo|medio|alto · camara=A|B|C · entrenamiento=1 · auto=1 (CPU vs CPU) · semilla=N
+ * Parámetros de URL: calidad=bajo|medio|alto · camara=A|B|C · entrenamiento=1 · auto=1 (CPU vs CPU) · semilla=N · directo=1 (sin menú)
  */
 import "./style.css";
 import { Engine, WebGPUEngine, type AbstractEngine } from "@babylonjs/core";
@@ -43,6 +43,8 @@ async function main(): Promise<void> {
   const game = new Game(engine, scene, havok, document.getElementById("hud")!, {
     quality, camera: cam, training: params.get("entrenamiento") === "1", autoplay: params.get("auto") === "1",
     seed: Number(params.get("semilla") ?? Date.now() % 100000), renderer,
+    // Sin parámetros de herramienta, el juego abre con el menú de inicio.
+    menu: !["auto", "entrenamiento", "directo"].some((k) => params.has(k)),
   });
 
   let last = performance.now();

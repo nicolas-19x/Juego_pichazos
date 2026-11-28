@@ -8,6 +8,7 @@ import { hasHitbox, isActiveAt, lastActiveTick } from "../sim/data";
 import type { Fighter } from "../sim/state";
 import { toWorld } from "../game/coords";
 import { FighterAnimator } from "./animator";
+import { ALT_COLORS } from "./moves";
 import { v3 } from "./pose";
 import { HumanoidRig, type RagdollSegment } from "./rig";
 
@@ -33,12 +34,13 @@ export class FighterView {
   /** Estelas de puños y pies: aparecen solo en el golpe (y al final de la anticipación). */
   private readonly trails: { key: "handL" | "handR" | "footL" | "footR"; mesh: TrailMesh; mat: StandardMaterial; alpha: number }[] = [];
 
-  constructor(scene: Scene, fighter: Fighter, readonly baseColor: Color3, shadows: ShadowGenerator | null) {
+  constructor(scene: Scene, fighter: Fighter, readonly baseColor: Color3, shadows: ShadowGenerator | null, altPalette = false) {
     this.radius = fighter.def.bodyRadius;
     this.height = fighter.def.bodyHeight;
     this.root = new TransformNode(`P${fighter.index + 1}`, scene);
     this.animator = new FighterAnimator(fighter.def.id);
-    this.rig = new HumanoidRig(scene, this.animator.body, this.root, shadows);
+    const alt = altPalette ? ALT_COLORS[fighter.def.id] : undefined;
+    this.rig = new HumanoidRig(scene, alt ? { ...this.animator.body, colors: alt } : this.animator.body, this.root, shadows);
     // Los cuerpos no brillan: la capa de brillo queda para energía, estelas y chispas.
     const glow = scene.effectLayers?.find((l) => l.getClassName() === "GlowLayer") as { addExcludedMesh?: (m: Mesh) => void } | undefined;
     for (const m of this.rig.allMeshes) glow?.addExcludedMesh?.(m);

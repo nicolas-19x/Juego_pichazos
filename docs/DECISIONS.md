@@ -37,4 +37,5 @@
 | 28-nov-2026 | Pase de ritmo global (`PACE`) sobre el frame data | Hipótesis | Reescribir cada número | El creador notó el combate lento; un factor documentado es fácil de ajustar tras jugar |
 | 28-nov-2026 | Golpe de contra (+15 % daño, +6 ticks) | Hipótesis | Sin contra | Premia la lectura e interrumpir; da fluidez y variedad de combos |
 | 28-nov-2026 | La simulación TypeScript es la fuente de verdad; el C# de Unity queda desactualizado a propósito | Confirmada | Mantener ambas | Unity está archivado |
+| 28-nov-2026 | PvP local con teclado compartido sin teclado numérico y asignación automática de mandos | Confirmada | Exigir mandos o numérico | El creador juega en un portátil; el reparto izquierda/derecha no comparte teclas |
 | 28-nov-2026 | Luz de recorte con luz direccional opuesta a la cámara (no fresnel) | Confirmada | Fresnel emisivo | El fresnel iluminaba todo el cuerpo y la capa de brillo lo amplificaba |

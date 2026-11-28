@@ -11,6 +11,12 @@ export class Sfx {
   private readonly buffers = new Map<string, AudioBuffer>();
   private lastPlay = new Map<string, number>();
   volume = 0.5;
+  /** Atenuación (0..1) para la demostración de fondo del menú. */
+  setDucked(on: boolean): void {
+    this.ducked = on;
+    if (this.master) this.master.gain.value = this.volume * (on ? 0.15 : 1);
+  }
+  private ducked = false;
 
   unlock(): void {
     if (this.ctx) {
@@ -21,7 +27,7 @@ export class Sfx {
     if (!Ctx) return;
     this.ctx = new Ctx();
     this.master = this.ctx.createGain();
-    this.master.gain.value = this.volume;
+    this.master.gain.value = this.volume * (this.ducked ? 0.15 : 1);
     this.master.connect(this.ctx.destination);
     this.build();
   }

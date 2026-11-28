@@ -341,3 +341,9 @@ export const BODIES: Record<string, CharacterBody> = {
     colors: { suit: [0.85, 0.42, 0.15], suit2: [0.3, 0.17, 0.1], skin: [0.6, 0.44, 0.34], glove: [0.25, 0.22, 0.22], boot: [0.16, 0.12, 0.1] },
   },
 };
+
+/** Paleta alternativa para los duelos espejo (mismo personaje en ambos lados). */
+export const ALT_COLORS: Record<string, CharacterBody["colors"]> = {
+  eje: { suit: [0.16, 0.7, 0.5], suit2: [0.06, 0.26, 0.2], skin: [0.78, 0.62, 0.52], glove: [0.2, 0.2, 0.24], boot: [0.9, 0.9, 0.92] },
+  bastion: { suit: [0.62, 0.16, 0.5], suit2: [0.22, 0.06, 0.2], skin: [0.6, 0.44, 0.34], glove: [0.9, 0.82, 0.4], boot: [0.12, 0.1, 0.14] },
+};

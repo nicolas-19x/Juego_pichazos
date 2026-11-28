@@ -21,6 +21,7 @@ import { InputManager } from "../input/input";
 import { PHYSICS_QUALITY, PhysicsWorld } from "../physics/world";
 import { buildArenaVisual, setupLighting, type QualityLevel, type SceneBundle } from "../render/scene";
 import { Hud } from "../ui/hud";
+import { Menu, type MatchMode, type MatchSetup } from "../ui/menu";
 import { toWorld, toWorld3 } from "./coords";
 
 const P_COLORS = [new Color3(0.25, 0.55, 1), new Color3(1, 0.5, 0.2)];
@@ -35,6 +36,8 @@ export interface GameOptions {
   autoplay: boolean;
   seed: number;
   renderer: string;
+  /** Mostrar el menú de inicio (con una demostración CPU contra CPU de fondo). */
+  menu: boolean;
 }
 
 export class Game {
@@ -50,6 +53,11 @@ export class Game {
   private readonly cpu: [CpuBrain, CpuBrain];
   private views: FighterView[] = [];
   private matchup = 0;
+  private chars: [string, string] = ["eje", "bastion"];
+  /** Modo actual: "demo" = fondo del menú de inicio; "free" = arranque directo por URL (herramientas). */
+  private mode: MatchMode | "demo" | "free" = "free";
+  private readonly menu: Menu;
+  private matchSerial = 0;
   private training: boolean;
   private p2Cpu = true;
   private p1Cpu: boolean;
@@ -65,7 +73,7 @@ export class Game {
   readonly counters = { hits: 0, blocks: 0, parries: 0, guardBreaks: 0, resonances: 0, kos: 0, wallSlams: 0, rounds: 0, matches: 0, ticks: 0 };
   readonly eventLog: string[] = [];
 
-  constructor(private readonly engine: AbstractEngine, private readonly scene: Scene, havok: unknown, hudRoot: HTMLElement, private readonly opts: GameOptions) {
+  constructor(private readonly engine: AbstractEngine, private readonly scene: Scene, havok: unknown, private readonly hudRoot: HTMLElement, private readonly opts: GameOptions) {
     this.quality = opts.quality;
     this.training = opts.training;
     this.p1Cpu = opts.autoplay;
@@ -87,22 +95,119 @@ export class Game {
     this.input = new InputManager(window);
     this.input.onFirstInteraction = () => this.sfx.unlock();
     this.input.onHotkey = (code) => this.hotkey(code);
+    this.input.onDevicesChanged = ({ connected, id }) => {
+      const name = id.replace(/\(.*?\)/g, "").trim() || "mando";
+      if (connected !== null) this.hud.showToast(connected ? `Mando conectado: ${name}` : "Mando desconectado", 2);
+      this.updateHelp();
+      this.menu.refresh();
+    };
+    this.input.assign("single");
+    const chars = ["eje", "bastion"].map((id) => {
+      const def = createCharacter(id);
+      return { id, name: def.displayName, blurb: id === "eje" ? "Ágil y rápido. Combos largos, proyectil y buena movilidad." : "Pesado y resistente. Armadura en sus golpes fuertes y castigos demoledores." };
+    });
+    this.menu = new Menu(document.body, this.input, {
+      start: (setup) => this.startMatch(setup),
+      resume: () => this.resume(),
+      rematch: () => this.rematch(),
+      toTitle: () => this.toTitle(),
+    }, chars);
     this.sim = { current: this.newSim() };
     this.spawnViews();
+    this.updateHelp();
+    if (opts.menu) this.toTitle();
+  }
+
+  // ------------------------------------------------------------------ Modos y menús
+
+  /** Empieza una partida desde el menú (versus CPU, versus 2 jugadores o entrenamiento). */
+  startMatch(setup: MatchSetup): void {
+    this.mode = setup.mode;
+    this.chars = [setup.p1, setup.p2];
+    this.training = setup.mode === "training";
+    this.p1Cpu = false;
+    this.p2Cpu = setup.mode !== "versus";
+    for (const c of this.cpu) {
+      c.difficulty = setup.difficulty;
+      c.mode = "Cpu";
+    }
+    if (setup.mode === "training") this.cpu[1].mode = "Quieto";
+    this.input.assign(setup.mode === "versus" ? "versus" : "single");
+    this.showHelp = setup.mode !== "cpu";
+    this.showPanel = setup.mode === "training";
+    this.paused = false;
+    this.menu.hide();
+    this.sfx.setDucked(false);
+    this.newMatch();
+    this.updateHelp();
+    this.hud.showToast(setup.mode === "versus" ? "JUGADOR 1 vs JUGADOR 2" : setup.mode === "training" ? "ENTRENAMIENTO" : `VS CPU · ${setup.difficulty}`);
+  }
+
+  /** Menú de inicio con una demostración CPU contra CPU de fondo. */
+  toTitle(): void {
+    this.mode = "demo";
+    this.training = false;
+    this.p1Cpu = true;
+    this.p2Cpu = true;
+    for (const c of this.cpu) {
+      c.mode = "Cpu";
+      c.difficulty = "Normal";
+    }
+    this.showHelp = false;
+    this.showPanel = false;
+    this.paused = false;
+    this.chars = Math.random() < 0.5 ? ["eje", "bastion"] : ["bastion", "eje"];
+    this.newMatch();
+    this.sfx.setDucked(true);
+    this.menu.showTitle();
+  }
+
+  private resume(): void {
+    this.paused = false;
+    this.menu.hide();
+    this.input.clearPressed();
+  }
+
+  private rematch(): void {
+    this.paused = false;
+    this.menu.hide();
+    this.newMatch();
+  }
+
+  private openPause(): void {
+    if (this.mode === "demo" || this.menu.visible) return;
+    this.paused = true;
+    this.menu.showPause();
+  }
+
+  /** Ayuda en pantalla según los dispositivos asignados. */
+  private updateHelp(): void {
+    const p1 = this.input.describe(0).join("<br>");
+    const p2 = this.p2Cpu ? "CPU" : this.input.describe(1).join("<br>");
+    const tools = this.mode === "versus" || this.mode === "cpu"
+      ? "Esc/P/Start pausa · R reiniciar · H ocultar ayuda · Tab panel"
+      : "1/2/3 cámara · 4 hitboxes · 5 CPU/humano · 6 dificultad · 7 muñeco · 8 versus/entrenamiento<br>9 telemetría · 0 sacudida · Q calidad · G física · C enfrentamiento · R reiniciar · Esc/P pausa · Tab panel · H ayuda";
+    this.hud.setHelp(`<b>Controles</b> (H oculta)<br><b>P1</b> ${p1}<br><b>P2</b> ${p2}<br>
+      Adelante/atrás + botón = variante · Fuerte adelante = Quiebre · Fuerte atrás = Lanzador<br>
+      Fuerte+Poder: Resonancia (1/ronda); dentro: Descarga, o Definitiva con 3 segmentos<br>
+      Guardia+Esquiva recibiendo: Liberación · Poder+Esquiva en Resonancia: Impulso<br>
+      <b>Herramientas</b> <span class="dim">(las teclas asignadas a un jugador no las activan)</span><br>${tools}`);
   }
 
   private newSim(): MatchSimulation {
-    const [a, b] = MATCHUPS[this.matchup];
+    const [a, b] = this.chars;
     return new MatchSimulation(createCharacter(a), createCharacter(b), defaultConfig({ allowLateral: this.camera.mode !== "Lateral25D", trainingMode: this.training }));
   }
 
   private spawnViews(): void {
     for (const v of this.views) v.dispose();
     const sim = this.sim.current;
-    this.views = sim.fighters.map((f, i) => new FighterView(this.scene, f, P_COLORS[i], this.bundle.shadows));
+    const mirror = sim.fighters[0].def.id === sim.fighters[1].def.id;
+    this.views = sim.fighters.map((f, i) => new FighterView(this.scene, f, P_COLORS[i], this.bundle.shadows, mirror && i === 1));
   }
 
   newMatch(): void {
+    this.matchSerial++;
     this.sim.current = this.newSim();
     this.clock.reset();
     for (const c of this.cpu) c.reset();
@@ -125,6 +230,12 @@ export class Game {
       if (this.slowmo <= 0) this.physics.setTimeScale(1);
     }
     this.adaptQuality(realDt);
+    // La demostración de fondo del menú no muestra el HUD (avisos, combos...).
+    this.hudRoot.style.visibility = this.mode === "demo" ? "hidden" : "";
+    for (const code of this.input.pollMenuPads()) {
+      if (this.menu.visible) this.menu.handle(code);
+      else if (code.endsWith(":start")) this.openPause();
+    }
     this.updateImpactFx(realDt);
     if (!this.paused) {
       const ticks = this.clock.advance(dt);
@@ -157,6 +268,7 @@ export class Game {
       cameraLabel: CAMERA_LABEL[this.camera.mode],
       matchup: `${sim.fighters[0].def.displayName} vs ${sim.fighters[1].def.displayName}`,
       training: this.training,
+      p1Label: this.p1Cpu ? "CPU" : "P1",
       p2Label: this.p2Cpu ? `CPU ${this.cpu[1].mode === "Cpu" ? this.cpu[1].difficulty : this.cpu[1].mode}` : "P2",
       showPanel: this.showPanel, showHelp: this.showHelp, paused: this.paused,
       fps: this.engine.getFps(),
@@ -326,10 +438,21 @@ export class Game {
         }
         break;
       }
-      case "MatchEnded":
+      case "MatchEnded": {
         this.counters.matches++;
-        this.hud.showToast(e.winner < 0 ? "EMPATE — R para repetir" : `GANA P${e.winner + 1} (${sim.fighters[e.winner].def.displayName}) — R para repetir`, 999);
+        const serial = this.matchSerial;
+        const winner = e.winner < 0 ? "EMPATE" : `GANA ${this.mode === "versus" ? `JUGADOR ${e.winner + 1}` : `P${e.winner + 1}`} · ${sim.fighters[e.winner].def.displayName}`;
+        if (this.mode === "demo") {
+          // Fondo del menú: otra demostración tras una pausa.
+          setTimeout(() => { if (serial === this.matchSerial && this.mode === "demo") { this.chars = [this.chars[1], this.chars[0]]; this.newMatch(); } }, 3000);
+        } else if (this.mode === "free") {
+          this.hud.showToast(`${winner} — R para repetir`, 999);
+        } else {
+          this.hud.showToast(winner, 2.2);
+          setTimeout(() => { if (serial === this.matchSerial && !this.menu.visible) this.menu.showEnd(winner); }, 2200);
+        }
         break;
+      }
       default:
         break;
     }
@@ -374,6 +497,19 @@ export class Game {
 
   private hotkey(code: string): void {
     const sim = this.sim.current;
+    if (this.menu.visible) {
+      this.menu.handle(code);
+      return;
+    }
+    if (code === "Escape" || code === "KeyP") {
+      if (this.mode === "free") this.paused = !this.paused;
+      else this.openPause();
+      return;
+    }
+    // Las teclas asignadas a un jugador nunca disparan herramientas (p. ej., G y H en el teclado compartido).
+    if (this.input.isGameplayKey(code)) return;
+    // En las partidas del menú solo quedan las herramientas que no alteran la partida.
+    if ((this.mode === "versus" || this.mode === "cpu") && !["KeyR", "KeyH", "Tab", "Digit4", "Digit0"].includes(code)) return;
     switch (code) {
       case "Digit1":
       case "Digit2":
@@ -389,7 +525,9 @@ export class Game {
         break;
       case "Digit5":
         this.p2Cpu = !this.p2Cpu;
-        this.hud.showToast(this.p2Cpu ? "P2: CPU" : "P2: humano");
+        this.input.assign(this.p2Cpu ? "single" : "versus");
+        this.updateHelp();
+        this.hud.showToast(this.p2Cpu ? "P2: CPU" : "P2: humano (controles en la ayuda)");
         break;
       case "Digit6": {
         const next = DIFFICULTIES[(DIFFICULTIES.indexOf(this.cpu[1].difficulty) + 1) % DIFFICULTIES.length] as CpuDifficulty;
@@ -400,6 +538,8 @@ export class Game {
       case "Digit7":
         this.cpu[1].mode = DUMMY_MODES[(DUMMY_MODES.indexOf(this.cpu[1].mode) + 1) % DUMMY_MODES.length];
         this.p2Cpu = true;
+        this.input.assign("single");
+        this.updateHelp();
         this.hud.showToast(`Rival: ${this.cpu[1].mode}`);
         break;
       case "Digit8":
@@ -424,10 +564,6 @@ export class Game {
           this.camera.snap();
         }
         break;
-      case "KeyP":
-      case "Escape":
-        this.paused = !this.paused;
-        break;
       case "Tab":
         this.showPanel = !this.showPanel;
         break;
@@ -436,6 +572,7 @@ export class Game {
         break;
       case "KeyC":
         this.matchup = (this.matchup + 1) % MATCHUPS.length;
+        this.chars = [...MATCHUPS[this.matchup]];
         this.newMatch();
         this.hud.showToast(`${this.sim.current.fighters[0].def.displayName} vs ${this.sim.current.fighters[1].def.displayName}`);
         break;

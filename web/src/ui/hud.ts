@@ -11,6 +11,7 @@ export interface HudInfo {
   cameraLabel: string;
   matchup: string;
   training: boolean;
+  p1Label: string;
   p2Label: string;
   showPanel: boolean;
   showHelp: boolean;
@@ -103,18 +104,10 @@ export class Hud {
     this.combos = [el("div", "combo-count left", root), el("div", "combo-count right", root)];
     this.panel = el("div", "panel training", root);
     this.help = el("div", "panel help", root);
-    this.help.innerHTML = `
-      <b>Controles</b> (H oculta)<br>
-      P1: WASD mover · J Rápida · K Fuerte · L Poder · Espacio Guardia · I Esquiva · O Fuerte+Poder<br>
-      P2: flechas · Num1/2/3 · Num0 Guardia · Num5 Esquiva · Num6 Fuerte+Poder<br>
-      Mando: □/X Rápida · △/Y Fuerte · ○/B Poder · R1 Guardia · ✕/A Esquiva · R2 Fuerte+Poder · L1 Liberación · L2 Impulso<br>
-      Adelante/atrás + botón = variante · Fuerte adelante = Quiebre · Fuerte atrás = Lanzador<br>
-      Fuerte+Poder: Resonancia (1/ronda); dentro: Descarga, o Definitiva con 3 segmentos<br>
-      Guardia+Esquiva recibiendo: Liberación · Poder+Esquiva en Resonancia: Impulso<br>
-      <b>Herramientas</b><br>
-      1/2/3 cámara A/B/C · 4 hitboxes · 5 CPU/humano · 6 dificultad · 7 dummy<br>
-      8 versus/entrenamiento · 9 guardar telemetría · 0 sacudida · Q calidad · G física de depuración<br>
-      C enfrentamiento · R reiniciar · P/Esc pausa · Tab panel · H ayuda`;
+  }
+
+  setHelp(html: string): void {
+    this.help.innerHTML = html;
   }
 
   showToast(text: string, seconds = 1.6): void {
@@ -156,7 +149,7 @@ export class Hud {
         box.classList.remove("on");
       }
     });
-    this.bars[0].update(sim, sim.fighters[0], "P1");
+    this.bars[0].update(sim, sim.fighters[0], info.p1Label);
     this.bars[1].update(sim, sim.fighters[1], info.p2Label);
     this.timer.textContent = info.training ? "∞" : String(Math.ceil(Math.max(0, sim.roundTicksLeft) / TICKS_PER_SECOND));
     this.sub.textContent = `${info.training ? "ENTRENAMIENTO" : `Ronda ${sim.roundNumber}`} · ${info.cameraLabel} · ${info.matchup}${info.paused ? " · PAUSA" : ""}`;

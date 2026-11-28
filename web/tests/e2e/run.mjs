@@ -87,6 +87,45 @@ try {
   const used = await p2.evaluate(() => window.__umbral.game.eventLog.some((e) => e.startsWith("ActionStarted:") && e.endsWith(":eje_rapida")));
   check("tecla J lanza la Rápida", used);
   await p2.close();
+
+  // 3) Menú de inicio → Versus 2 jugadores con teclado compartido (sin mandos).
+  const p3 = await open("semilla=5&calidad=bajo");
+  const menuOn = () => p3.evaluate(() => !!document.querySelector(".menu.on"));
+  check("abre con el menú de inicio", await menuOn());
+  await shot(p3, "07_menu_inicio");
+  await p3.keyboard.press("ArrowDown"); await p3.keyboard.press("Enter"); await sleep(300);
+  await shot(p3, "08_seleccion_versus");
+  const title = await p3.evaluate(() => document.querySelector(".menu h2")?.textContent);
+  check("selección de personajes en Versus 2 jugadores", title === "Versus 2 jugadores", String(title));
+  await p3.keyboard.press("KeyD"); // P1 cambia de personaje (EJE → BASTIÓN)
+  await p3.keyboard.press("ArrowRight"); // P2 cambia (BASTIÓN → EJE)
+  await p3.keyboard.press("Enter"); await sleep(200);
+  check("el menú se cierra al empezar", !(await menuOn()));
+  const picked = await p3.evaluate(() => window.__umbral.game.sim.current.fighters.map((f) => f.def.id).join(","));
+  check("cada jugador elige su personaje", picked === "bastion,eje", picked);
+  await p3.waitForFunction(() => window.__umbral.game.sim.current.phase === "Fighting", null, { timeout: 30000 });
+  const pos = () => p3.evaluate(() => window.__umbral.game.sim.current.fighters.map((f) => f.position.x));
+  const [a0, b0] = await pos();
+  await p3.keyboard.down("KeyD"); await p3.keyboard.down("ArrowLeft"); await sleep(1200);
+  await p3.keyboard.up("KeyD"); await p3.keyboard.up("ArrowLeft");
+  const [a1, b1] = await pos();
+  check("P1 (WASD) y P2 (flechas) se mueven a la vez", a1 > a0 + 0.2 && b1 < b0 - 0.2, `P1 ${a0.toFixed(2)}→${a1.toFixed(2)} · P2 ${b0.toFixed(2)}→${b1.toFixed(2)}`);
+  // Separados para que ningún golpe interrumpa al otro.
+  await p3.evaluate(() => { const g = window.__umbral.game; g.eventLog.length = 0; g.sim.current.resetPositions(); });
+  await p3.keyboard.press("KeyK"); await sleep(500);
+  await p3.keyboard.press("KeyF"); await sleep(500);
+  const acts = await p3.evaluate(() => window.__umbral.game.eventLog.filter((e) => e.startsWith("ActionStarted:")).join(" "));
+  check("K lanza la Rápida de P2 y F la de P1", acts.includes(":bastion_rapida") && acts.includes(":eje_rapida"), acts);
+  await p3.keyboard.press("KeyG"); await sleep(300);
+  check("G (Fuerte de P1) no activa la herramienta de física", await p3.evaluate(() => window.__umbral.game.physicsViewer === null));
+  await shot(p3, "09_versus_teclado");
+  await p3.keyboard.press("Escape"); await sleep(200);
+  const paused = await p3.evaluate(() => document.querySelector(".menu h2")?.textContent === "PAUSA" && window.__umbral.game.paused);
+  check("Esc abre el menú de pausa", paused);
+  await shot(p3, "10_pausa");
+  await p3.keyboard.press("Escape"); await sleep(200);
+  check("Esc en la pausa continúa", !(await menuOn()) && !(await p3.evaluate(() => window.__umbral.game.paused)));
+  await p3.close();
 } catch (e) {
   check("ejecución", false, String(e));
 } finally {

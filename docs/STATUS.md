@@ -16,6 +16,13 @@ _Pendiente._ CPU: ? · GPU/VRAM: ? · RAM: ? · Windows (versión ?) · Mando: ?
 ## Decisiones vigentes
 Pilares y alcance del brief; cámara candidata diorama con eje de duelo (pendiente de A/B/C); combate de `COMBAT_DESIGN.md`; vertical slice EJE + BASTIÓN; web con Babylon.js + Havok; WebGL2 base; simulación propia determinista; física solo secundaria.
 
+## PvP local en el mismo PC (28-nov-2026, tercera entrega)
+- **Menú de inicio** (Versus CPU con dificultad, Versus 2 jugadores, Entrenamiento, Controles) con una demostración CPU contra CPU de fondo. Selección de personaje por jugador (A/D para P1, ←/→ para P2, o ratón y mando).
+- **Asignación automática:** sin mandos, teclado compartido (P1 WASD + F G H V B T; P2 flechas + K L Ñ , . O, o el numérico si lo hay); con 1 mando, P1 teclado y P2 mando; con 2 mandos, uno por jugador. Se recalcula al conectar o desconectar.
+- **Pausa** (Esc/P/Start: continuar, revancha, elegir personajes, controles, menú) y **fin de partida** (revancha, elegir personajes, menú).
+- Las teclas asignadas a un jugador nunca disparan herramientas; en las partidas del menú solo quedan R, H, Tab, 4 y 0. Duelo espejo con paleta alternativa para P2.
+- Con `?auto=1`, `?entrenamiento=1` o `?directo=1` se salta el menú (herramientas y pruebas).
+
 ## Ritmo, combos y acabado (28-nov-2026, segunda entrega)
 - **Ritmo:** recuperaciones −22 %, arranque de ataques pesados −12 %, hit stop −25 %, caminar +30 %, esquivas −18 % (`PACE` en `web/src/sim/roster.ts`). Hitstun y blockstun intactos → más ventaja y más enlaces.
 - **Golpe de contra:** interrumpir al rival en su preparación o fase activa da +15 % de daño y +6 ticks de aturdimiento, con aviso "¡CONTRA!".
