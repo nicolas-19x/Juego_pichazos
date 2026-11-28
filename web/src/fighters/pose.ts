@@ -67,9 +67,12 @@ export interface Pose {
   kneeR: V3;
   /** Mano cerrada (puño) 1 o abierta (palma) 0: solo cambia la forma de la mano. */
   fist: number;
+  /** Muñeca de la mano trasera (arma): inclinación de la pala en su plano y giro sobre el mango. */
+  wristPitch?: number;
+  wristRoll?: number;
 }
 
-const ANGLES: (keyof Pose)[] = ["hipYaw", "spinePitch", "spineRoll", "chestYaw", "headPitch", "headYaw", "bodyPitch", "bodyRoll", "bodyYaw", "fist"];
+const ANGLES: (keyof Pose)[] = ["hipYaw", "spinePitch", "spineRoll", "chestYaw", "headPitch", "headYaw", "bodyPitch", "bodyRoll", "bodyYaw", "fist", "wristPitch", "wristRoll"];
 const VECTORS: (keyof Pose)[] = ["pelvis", "handL", "handR", "footL", "footR", "elbowL", "elbowR", "kneeL", "kneeR"];
 
 export function clonePose(p: Pose): Pose {
@@ -81,7 +84,10 @@ export function clonePose(p: Pose): Pose {
 export function lerpPose(a: Pose, b: Pose, t: number): Pose {
   const out = clonePose(a);
   const o = out as unknown as Record<string, number | V3>;
-  for (const k of ANGLES) o[k] = (a[k] as number) + ((b[k] as number) - (a[k] as number)) * t;
+  for (const k of ANGLES) {
+    const x = (a[k] as number | undefined) ?? 0;
+    o[k] = x + (((b[k] as number | undefined) ?? 0) - x) * t;
+  }
   for (const k of VECTORS) o[k] = lerp3(a[k] as V3, b[k] as V3, t);
   return out;
 }

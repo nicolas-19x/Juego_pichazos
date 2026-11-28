@@ -19,6 +19,9 @@ interface Ring {
 interface ProjectileVisual {
   mesh: Mesh;
   trail: TrailMesh;
+  /** Pelota de NICO: aura de fuego que gira y chisporrotea. */
+  aura?: Mesh;
+  fire?: ParticleSystem;
 }
 
 function makeSparkTexture(scene: Scene): DynamicTexture {
@@ -151,11 +154,15 @@ export class Effects {
     }
   }
 
-  syncProjectiles(list: { id: number; owner: number; position: Vector3; radius: number }[]): void {
+  syncProjectiles(list: { id: number; owner: number; position: Vector3; radius: number; kind?: "pelota" }[]): void {
     const alive = new Set<number>();
     for (const p of list) {
       alive.add(p.id);
       let v = this.projectiles.get(p.id);
+      if (!v && p.kind === "pelota") {
+        v = this.makeBall(p.position, p.radius);
+        this.projectiles.set(p.id, v);
+      }
       if (!v) {
         const mesh = MeshBuilder.CreateSphere("projectile", { diameter: p.radius * 2, segments: 16 }, this.scene);
         mesh.material = this.projMats[p.owner];
@@ -170,14 +177,67 @@ export class Effects {
         this.projectiles.set(p.id, v);
       }
       v.mesh.position.copyFrom(p.position);
+      if (v.aura) {
+        v.aura.rotation.y += 0.35;
+        v.aura.rotation.x += 0.21;
+      }
     }
     for (const [id, v] of this.projectiles) {
       if (alive.has(id)) continue;
-      this.burst(v.mesh.position, (this.projMats[0].emissiveColor), 10, 0.5, 0.08);
+      this.burst(v.mesh.position, v.aura ? new Color3(1, 0.5, 0.1) : this.projMats[0].emissiveColor, v.aura ? 24 : 10, v.aura ? 1.2 : 0.5, 0.08);
       v.trail.dispose();
+      v.fire?.stop();
+      const fire = v.fire;
+      if (fire) setTimeout(() => fire.dispose(), 600);
+      v.aura?.dispose();
       v.mesh.dispose();
       this.projectiles.delete(id);
     }
+  }
+
+  /** Pelota de tenis de mesa en llamas (saque de fuego de NICO). */
+  private makeBall(position: Vector3, radius: number): ProjectileVisual {
+    const scene = this.scene;
+    const ball = MeshBuilder.CreateSphere("pelota", { diameter: 0.09, segments: 16 }, scene);
+    const bm = new StandardMaterial("pelotaMat", scene);
+    bm.emissiveColor = new Color3(1, 0.95, 0.85);
+    bm.disableLighting = true;
+    ball.material = bm;
+    ball.position.copyFrom(position);
+    const aura = MeshBuilder.CreateIcoSphere("pelotaAura", { radius: radius * 0.85, subdivisions: 2, flat: true }, scene);
+    const am = new StandardMaterial("pelotaAuraMat", scene);
+    am.emissiveColor = new Color3(1, 0.42, 0.08);
+    am.disableLighting = true;
+    am.alpha = 0.32;
+    am.wireframe = false;
+    aura.material = am;
+    aura.parent = ball;
+    const trail = new TrailMesh("pelotaTrail", ball, scene, radius * 0.7, 30, true);
+    const tm = new StandardMaterial("pelotaTrailMat", scene);
+    tm.emissiveColor = new Color3(1, 0.5, 0.12);
+    tm.disableLighting = true;
+    tm.alpha = 0.55;
+    trail.material = tm;
+    const fire = new ParticleSystem("pelotaFuego", 200, scene);
+    fire.particleTexture = this.tex;
+    fire.emitter = ball;
+    fire.minEmitBox = new Vector3(-0.05, -0.05, -0.05);
+    fire.maxEmitBox = new Vector3(0.05, 0.05, 0.05);
+    fire.color1 = new Color4(1, 0.7, 0.2, 1);
+    fire.color2 = new Color4(1, 0.3, 0.05, 1);
+    fire.colorDead = new Color4(0.3, 0.05, 0, 0);
+    fire.minSize = 0.06;
+    fire.maxSize = 0.16;
+    fire.minLifeTime = 0.12;
+    fire.maxLifeTime = 0.3;
+    fire.emitRate = 260;
+    fire.blendMode = ParticleSystem.BLENDMODE_ADD;
+    fire.direction1 = new Vector3(-0.5, 0.6, -0.5);
+    fire.direction2 = new Vector3(0.5, 1.2, 0.5);
+    fire.minEmitPower = 0.3;
+    fire.maxEmitPower = 1;
+    fire.start();
+    return { mesh: ball, trail, aura, fire };
   }
 
   update(dt: number): void {

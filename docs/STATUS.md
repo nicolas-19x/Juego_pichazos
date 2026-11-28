@@ -16,6 +16,13 @@ _Pendiente._ CPU: ? · GPU/VRAM: ? · RAM: ? · Windows (versión ?) · Mando: ?
 ## Decisiones vigentes
 Pilares y alcance del brief; cámara candidata diorama con eje de duelo (pendiente de A/B/C); combate de `COMBAT_DESIGN.md`; vertical slice EJE + BASTIÓN; web con Babylon.js + Havok; WebGL2 base; simulación propia determinista; física solo secundaria.
 
+## La raqueta de NICO (28-nov-2026, quinta entrega)
+- Raqueta de tenis de mesa procedural (`fighters/paddle.ts`): pala de contrachapado de 5 capas, goma roja y negra con poro y logotipo ficticio, cinta de canto, mango acampanado con veta y virola, y aura de energía.
+- Muñeca en las poses (`wristPitch`, `wristRoll`) y marco del arma (`fighters/weapon.ts`). En las claves de golpe la que llega al hitbox es la PALA: `placeWeapon` corrige la mano con el IK, y las pruebas lo verifican.
+- Movimientos nuevos de tenis de mesa con poderes: Revés rápido, Drive, Smash, Cortado (rompe guardia), Topspin (lanzador), Remate aéreo, Saque de fuego (pelota en llamas como proyectil), Embestida de revés, Giro de raqueta, Raqueta al cielo (Resonancia), Smash relámpago y Supernova (definitiva). La pala da algo más de alcance.
+- Efectos: la pala se carga en la anticipación y arde al golpear (fuego); en Resonancia, energía eléctrica. Estela del ancho de la pala, "toc" de raqueta procedural, llamarada y rayos en los especiales.
+- Corrección importante: las caras del modelo de NICO se veían del revés (el orden de los triángulos del GLB); desde ahora la malla se ve por fuera, con la cara y la sudadera en su sitio.
+
 ## NICO, personaje con modelo escaneado (28-nov-2026, cuarta entrega)
 - Tercer personaje jugable a partir del modelo `Modelo_Nico_HD_final.glb` (malla estática con colores por vértice) y tres imágenes de referencia.
 - Proceso en `web/tools/nico`: reducción a ~80k triángulos; UV con xatlas; texturas horneadas mezclando colores del modelo con las fotos de frente y espalda proyectadas (cara, pelo y sudadera nítidos); esqueleto de 13 huesos y pesos de piel por regiones.

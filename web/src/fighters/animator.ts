@@ -7,7 +7,8 @@
 import { hasHitbox, lastActiveTick, type ActionDefinition } from "../sim/data";
 import type { Fighter } from "../sim/state";
 import { BODIES, type AnimKey, type CharacterBody, type Ease, type Limb } from "./moves";
-import { applyDelta, clonePose, easeIn, easeInOut, easeOut, lerpPose, v3, type Pose, type V3 } from "./pose";
+import { add, applyDelta, clonePose, easeIn, easeInOut, easeOut, len, lerpPose, solvePose, sub, v3, type Pose, type V3 } from "./pose";
+import { weaponFrame } from "./weapon";
 
 const ease = (e: Ease | undefined, t: number): number =>
   e === "in" ? easeIn(t) : e === "out" ? easeOut(t) : e === "linear" ? t : easeInOut(t);
@@ -32,6 +33,21 @@ function strikeTarget(a: ActionDefinition, limb: Limb, side: "L" | "R"): V3 {
   return v3(c.x + lat, c.y, c.z);
 }
 
+/**
+ * Con arma, lo que debe llegar al hitbox es el centro de la pala: se corrige el objetivo de la mano
+ * resolviendo el IK un par de veces (la muñeca y el antebrazo deciden hacia dónde apunta la pala).
+ */
+function placeWeapon(body: CharacterBody, pose: Pose, target: V3): void {
+  const w = body.weapon;
+  if (!w || pose.bodyYaw !== 0 || pose.bodyPitch !== 0 || pose.bodyRoll !== 0) return;
+  for (let it = 0; it < 3; it++) {
+    const c = weaponFrame(solvePose(pose, body.dims), pose, w).center;
+    const d = sub(target, c);
+    if (len(d) < 0.01) break;
+    pose.handR = add(pose.handR, d);
+  }
+}
+
 /** Evalúa la animación de una acción en el tiempo `u`, partiendo de la pose `entry`. */
 export function evalMove(body: CharacterBody, a: ActionDefinition, u: number, entry: Pose): { pose: Pose; strike: Limb | null } {
   const anim = body.moves[a.id];
@@ -53,6 +69,7 @@ export function evalMove(body: CharacterBody, a: ActionDefinition, u: number, en
       } else {
         pose[k.strike] = strikeTarget(a, k.strike, "L");
       }
+      if (body.weapon && (k.strike === body.weapon.hand || k.strike === "both")) placeWeapon(body, pose, hitboxLocal(a));
     }
     keys.push({ at: k.at, pose, ease: k.ease ?? defaultEase(k.at), strike: k.strike });
     prev = base;

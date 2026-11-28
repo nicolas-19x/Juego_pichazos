@@ -35,6 +35,7 @@
 | W5b | Cuerpos humanoides y animación de los 26 ataques, reacciones y locomoción | Claude | **Hecha** (28-nov-2026) |
 | W5c | PvP local: menú, selección por jugador, teclado compartido sin numérico, mandos automáticos, pausa y revancha | Claude | **Hecha** (28-nov-2026, e2e 20/20) |
 | W5d | NICO: modelo escaneado con piel, texturas horneadas, golpes y ragdoll | Claude | **Hecha** (28-nov-2026) |
+| W5e | Raqueta de NICO: modelo 3D, golpes de tenis de mesa con poderes y efectos | Claude | **Hecha** (28-nov-2026) |
 | W6 | Abrir en el PC, jugar con los nuevos cuerpos, prueba A/B/C, FPS y datos de hardware | Creador | **Siguiente** |
 | W7 | Optimizar el tamaño del bundle (importaciones por módulo de Babylon; hoy ~5 MB minificado) | Claude | Pendiente (Fase 2) |
 | W8 | Sustituir el sonido procedural por el audio engine v2 de Babylon | Claude | Pendiente (Fase 2) |

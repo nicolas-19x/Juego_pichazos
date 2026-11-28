@@ -251,8 +251,9 @@ export function createBastion(): CharacterDefinition {
 }
 
 /**
- * NICO: personaje con cuerpo escaneado (modelo con piel y texturas). Comparte el frame data base de
- * EJE (complexión parecida) con identificadores propios, algo más de agilidad y algo menos de vida.
+ * NICO: personaje con cuerpo escaneado que pelea con una raqueta de tenis de mesa cargada de energía.
+ * Frame data base de EJE (complexión parecida) con identificadores propios; la pala le da algo más de
+ * alcance en los golpes de raqueta. Algo más ágil y con algo menos de vida.
  */
 export function createNico(): CharacterDefinition {
   const c = JSON.parse(JSON.stringify(createEje()).replace(/"eje_/g, '"nico_')) as CharacterDefinition;
@@ -262,10 +263,20 @@ export function createNico(): CharacterDefinition {
   c.walkForward *= 1.06;
   c.sideWalk *= 1.06;
   const names: Record<string, string> = {
-    nico_rapida: "Jab", nico_rapida2: "Cruzado", nico_rapida3: "Patada frontal", nico_fuerte: "Patada alta",
-    nico_quiebre: "Martillo", nico_lanzador: "Uppercut", nico_remate: "Patada en caída", nico_asalto: "Entrada", nico_giro: "Patada giratoria",
+    nico_rapida: "Revés rápido", nico_rapida2: "Drive", nico_rapida3: "Patada frontal", nico_fuerte: "Smash",
+    nico_quiebre: "Cortado", nico_lanzador: "Topspin", nico_remate: "Remate aéreo", nico_proyectil: "Saque de fuego",
+    nico_asalto: "Embestida de revés", nico_giro: "Giro de raqueta", nico_resonar: "Raqueta al cielo",
+    nico_descarga: "Smash relámpago", nico_definitiva: "Supernova", nico_impulso: "Impulso",
   };
-  for (const a of c.actions) if (names[a.id]) a.displayName = names[a.id];
+  // Alcance extra de la pala (m) en los golpes de raqueta.
+  const paddle: Record<string, number> = { nico_rapida: 0.1, nico_rapida2: 0.1, nico_fuerte: 0.05, nico_quiebre: 0.08, nico_lanzador: 0.08, nico_asalto: 0.06, nico_giro: 0.15 };
+  for (const a of c.actions) {
+    if (names[a.id]) a.displayName = names[a.id];
+    if (paddle[a.id]) a.reach += paddle[a.id];
+    if (a.id === "nico_giro") a.hitRadius += paddle[a.id];
+    // La pelota del saque: más pequeña y más rápida que la esfera de EJE.
+    if (a.projectile) a.projectile = { ...a.projectile, speed: 11, radius: 0.26, height: 1.3 };
+  }
   return c;
 }
 

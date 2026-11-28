@@ -74,6 +74,13 @@ export class Sfx {
       return Math.sin(phase) * Math.sin(Math.PI * (1 - env)) * 0.45;
     }));
     this.buffers.set("ronda", tone(0.4, 660, 0.4, 0, 990));
+    // "Toc" de raqueta: golpe seco de madera y goma con el pitido corto de la pelota.
+    this.buffers.set("toc", this.make(0.09, (t, env, rnd) => {
+      const click = Math.exp(-t * 900) * rnd();
+      const wood = Math.sin(2 * Math.PI * 1150 * t) * Math.exp(-t * 70);
+      const ball = Math.sin(2 * Math.PI * 2600 * t) * Math.exp(-t * 55) * 0.6;
+      return (click * 0.7 + wood * 0.6 + ball) * env * 0.8;
+    }));
   }
 
   play(key: string, volume = 1, pitch = 1): void {

@@ -71,12 +71,15 @@ export class FighterView {
     this.auraLight.intensity = 0;
 
     const trailColor = this.height > 1.9 ? new Color3(1, 0.55, 0.2) : new Color3(0.45, 0.8, 1);
+    const weapon = this.rig.body.weapon;
     for (const key of ["handL", "handR", "footL", "footR"] as const) {
       const d = this.rig.body.dims;
-      const diameter = key.startsWith("hand") ? d.handSize * 1.3 : d.shinRadius * 2.2;
-      const mesh = new TrailMesh(`trail_${key}`, this.rig.ends[key], scene, diameter, 10, true);
+      const isWeapon = !!weapon && key === weapon.hand;
+      // Con raqueta, la estela de la mano trasera tiene el ancho de la pala y color de fuego.
+      const diameter = isWeapon ? weapon.bladeRadius * 2 : key.startsWith("hand") ? d.handSize * 1.3 : d.shinRadius * 2.2;
+      const mesh = new TrailMesh(`trail_${key}`, this.rig.ends[key], scene, diameter, isWeapon ? 14 : 10, true);
       const mat = new StandardMaterial(`trailMat_${key}`, scene);
-      mat.emissiveColor = trailColor;
+      mat.emissiveColor = isWeapon ? new Color3(1, 0.5, 0.15) : trailColor;
       mat.diffuseColor = Color3.Black();
       mat.disableLighting = true;
       mat.alpha = 0;
@@ -158,6 +161,7 @@ export class FighterView {
       this.rig.apply(out.pose);
     }
     this.rig.highlight(out.windup, out.strike);
+    if (this.rig instanceof SkinnedRig) this.rig.updateWeapon(frozen ? 0 : dt, f.resonanceActive);
     // Estelas: visibles en el golpe; se desvanecen rápido en la recuperación.
     for (const t of this.trails) {
       const striking = out.strike === t.key || (out.strike === "both" && t.key.startsWith("hand"));

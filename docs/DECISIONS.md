@@ -37,6 +37,7 @@
 | 28-nov-2026 | Pase de ritmo global (`PACE`) sobre el frame data | Hipótesis | Reescribir cada número | El creador notó el combate lento; un factor documentado es fácil de ajustar tras jugar |
 | 28-nov-2026 | Golpe de contra (+15 % daño, +6 ticks) | Hipótesis | Sin contra | Premia la lectura e interrumpir; da fluidez y variedad de combos |
 | 28-nov-2026 | La simulación TypeScript es la fuente de verdad; el C# de Unity queda desactualizado a propósito | Confirmada | Mantener ambas | Unity está archivado |
+| 28-nov-2026 | Raqueta procedural con marco de muñeca; el hitbox lo toca la pala | Confirmada | Modelo externo de raqueta | Sin dependencias; lo que se ve golpear sigue siendo lo que golpea |
 | 28-nov-2026 | NICO con modelo escaneado + esqueleto propio movido por el animador procedural | Confirmada | Rig con animaciones de captura | Reutiliza los 26 golpes ya ajustados; un solo sistema de animación para todos |
 | 28-nov-2026 | Texturas horneadas proyectando las fotos de referencia | Confirmada | Solo colores por vértice | Los colores por vértice dejaban la cara borrosa |
 | 28-nov-2026 | PvP local con teclado compartido sin teclado numérico y asignación automática de mandos | Confirmada | Exigir mandos o numérico | El creador juega en un portátil; el reparto izquierda/derecha no comparte teclas |

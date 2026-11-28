@@ -268,7 +268,10 @@ export class Game {
       this.physics.setCapeAnchor(i, v.capeAnchor(f, alpha), v.yaw(f), visible);
     });
 
-    const projs = sim.projectiles.map((p) => ({ id: p.id, owner: p.owner, position: toWorld(p.position, p.height), radius: p.radius }));
+    const projs = sim.projectiles.map((p) => ({
+      id: p.id, owner: p.owner, position: toWorld(p.position, p.height), radius: p.radius,
+      kind: sim.fighters[p.owner].def.id === "nico" ? ("pelota" as const) : undefined,
+    }));
     this.fx.syncProjectiles(projs);
     this.physics.syncProjectiles(projs);
     this.fx.update(dt);
@@ -349,6 +352,16 @@ export class Game {
             this.fx.shockwave(point, new Color3(1, 0.85, 0.3), 2.2, 0.25);
           }
           if (e.outcome === "GuardBreak") this.hud.showCallout("¡GUARDIA ROTA!", "break");
+        }
+        // Golpes de raqueta de NICO: "toc" de pelota y llamarada; los especiales sueltan rayos.
+        const att = sim.fighters[e.attacker];
+        if (att?.def.id === "nico" && e.actionId && e.actionId !== "nico_rapida3" && e.outcome !== "Parried") {
+          this.sfx.play("toc", 0.9, 0.9 + 0.08 * k + Math.random() * 0.1);
+          this.fx.burst(point, new Color3(1, 0.48, 0.1), 16 + 8 * k, 1.4 + 0.5 * k, 0.09);
+          if (e.actionId === "nico_descarga" || e.actionId === "nico_definitiva" || att.resonanceActive) {
+            this.fx.streaks(point, dir, new Color3(0.4, 0.85, 1), 24, 3);
+            this.fx.shockwave(point, new Color3(0.4, 0.85, 1), 3, 0.3);
+          }
         }
         if (e.outcome === "Hit" || e.outcome === "GuardBreak") {
           this.counters.hits += e.outcome === "Hit" ? 1 : 0;

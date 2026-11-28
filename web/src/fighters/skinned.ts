@@ -16,6 +16,8 @@ import bodyTexUrl from "../assets/nico/nico_body.jpg?url";
 import type { CharacterBody, Limb } from "./moves";
 import { solvePose, type Joints, type Pose, type V3 } from "./pose";
 import type { RagdollSegment } from "./rig";
+import { Paddle } from "./paddle";
+import { weaponFrame } from "./weapon";
 
 interface MeshData {
   name: string;
@@ -70,6 +72,16 @@ function parseBin(buf: ArrayBuffer): Omit<SkinnedAsset, "textures"> {
       boneW: Float32Array.from(bw, (x) => x / 255),
     };
   });
+  // El GLB de origen usa caras en sentido antihorario (glTF); Babylon, también en modo diestro,
+  // toma el horario como cara frontal: se invierte el orden para no ver el interior de la malla.
+  for (const m of meshes) {
+    const ix = m.indices;
+    for (let i = 0; i < ix.length; i += 3) {
+      const t = ix[i + 1];
+      ix[i + 1] = ix[i + 2];
+      ix[i + 2] = t;
+    }
+  }
   return { bones: json.bones, joints: json.joints, meshes };
 }
 
@@ -201,6 +213,10 @@ export class SkinnedRig {
   private readonly baseEmissive: Color3[] = [];
   private readonly matrices = BONE_ORDER.map(() => new Matrix());
   private readonly bend: BendState = { armL: null, armR: null, legL: null, legR: null };
+  /** Raqueta (si el personaje lleva arma). */
+  readonly paddle: Paddle | null = null;
+  private lastPose: Pose | null = null;
+  private weaponState: "idle" | "windup" | "strike" = "idle";
 
   constructor(scene: Scene, readonly body: CharacterBody, parent: TransformNode, shadows: ShadowGenerator | null, alt = false) {
     const asset = cache.get(body.skinned ?? "");
@@ -246,7 +262,8 @@ export class SkinnedRig {
       mat.emissiveColor = base.clone();
       if (alt) mat.diffuseColor = new Color3(0.62, 1.0, 0.78);
       mesh.material = mat;
-      mesh.renderOutline = true;
+      // La cabeza es una malla abierta por el cuello: su contorno dibujaría una línea en la mandíbula.
+      mesh.renderOutline = !isHead;
       mesh.outlineColor = new Color3(0.02, 0.02, 0.04);
       mesh.outlineWidth = 0.008;
       shadows?.addShadowCaster(mesh);
@@ -260,10 +277,16 @@ export class SkinnedRig {
       return t;
     };
     this.ends = { handL: endNode("endHandL"), handR: endNode("endHandR"), footL: endNode("endFootL"), footR: endNode("endFootR") };
+    if (body.weapon) {
+      this.paddle = new Paddle(scene, shadows);
+      this.paddle.root.parent = this.root;
+      // La raqueta brilla (capa de brillo): no se excluye como el cuerpo.
+    }
   }
 
   apply(pose: Pose): Joints {
     const j = solvePose(pose, this.body.dims);
+    this.lastPose = pose;
     this.applyJoints(j);
     return j;
   }
@@ -283,6 +306,12 @@ export class SkinnedRig {
       this.ends[`hand${side}`].position.copyFrom(h.add(h.subtract(e).normalize().scale(d.handSize * 0.6)));
       this.ends[`foot${side}`].position.copyFrom(Vector3.Lerp(v(j[`ankle${side}`]), v(j[`toe${side}`]), 0.6));
     }
+    if (this.paddle && this.body.weapon) {
+      const f = weaponFrame(j, this.lastPose, this.body.weapon);
+      this.paddle.place(f);
+      // La estela de la mano trasera sale del centro de la pala.
+      this.ends.handR.position.set(f.center.x, f.center.y, f.center.z);
+    }
   }
 
   /**
@@ -290,6 +319,7 @@ export class SkinnedRig {
    * (en coordenadas del mundo) para que el cuerpo con piel caiga con la física.
    */
   applyRagdoll(seg: Map<string, { a: Vector3; b: Vector3 }>): void {
+    this.lastPose = null;
     const inv = this.root.getWorldMatrix().clone().invert();
     const L = (name: string, end: "a" | "b"): V3 => {
       const p = Vector3.TransformCoordinates(seg.get(name)![end], inv);
@@ -332,8 +362,20 @@ export class SkinnedRig {
     });
   }
 
-  /** Sin piezas separadas, el resaltado de miembros lo hacen las estelas. */
-  highlight(_windup: Limb | null, _strike: Limb | null): void {}
+  /** El cuerpo no se resalta (lo hacen las estelas); la raqueta se carga y se enciende al golpear. */
+  highlight(windup: Limb | null, strike: Limb | null): void {
+    const uses = (l: Limb | null) => l === "handR" || l === "both";
+    this.weaponState = uses(strike) ? "strike" : uses(windup) ? "windup" : "idle";
+  }
+
+  /** Energía de la raqueta: fuego al golpear, carga en la anticipación, rayo con la Resonancia. */
+  updateWeapon(dt: number, resonance: boolean): void {
+    if (!this.paddle) return;
+    const fire = new Color3(1, 0.42, 0.08);
+    const bolt = new Color3(0.35, 0.85, 1);
+    const target = this.weaponState === "strike" ? 1 : this.weaponState === "windup" ? 0.5 : resonance ? 0.45 : 0;
+    this.paddle.update(dt, target, resonance ? bolt : fire);
+  }
 
   tint(emissive: Color3): void {
     this.mats.forEach((m, i) => (m.emissiveColor = this.baseEmissive[i].add(emissive)));
@@ -341,6 +383,7 @@ export class SkinnedRig {
 
   setVisibility(vis: number): void {
     for (const m of this.allMeshes) m.visibility = vis;
+    this.paddle?.setVisibility(vis);
   }
 
   ragdollSegments(): RagdollSegment[] {
@@ -375,6 +418,7 @@ export class SkinnedRig {
   }
 
   dispose(): void {
+    this.paddle?.dispose();
     for (const m of this.allMeshes) m.dispose();
     this.skeleton.dispose();
     this.root.dispose();

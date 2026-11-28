@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { actionTime, evalMove, FighterAnimator, hitboxLocal } from "../../src/fighters/animator";
 import { BODIES } from "../../src/fighters/moves";
+import { weaponFrame } from "../../src/fighters/weapon";
 import { dist, solvePose, v3, type Pose } from "../../src/fighters/pose";
 import { firstActiveTick, lastActiveTick, totalTicks } from "../../src/sim/data";
 import { createBastion, createEje, createNico } from "../../src/sim/roster";
@@ -26,7 +27,9 @@ describe("Animación de ataques", () => {
         for (let t = firstActiveTick(a); t <= lastActiveTick(a); t++) {
           const { pose, strike } = evalMove(body, a, actionTime(a, t), body.stance);
           const j = solvePose(pose, body.dims);
-          const limbs = strike === "both" ? [j.handL, j.handR] : strike === "handL" ? [j.handL] : strike === "handR" ? [j.handR] : strike === "footL" ? [j.ankleL] : strike === "footR" ? [j.ankleR] : [];
+          // Con arma, la mano trasera golpea con el centro de la pala.
+          const handR = body.weapon ? weaponFrame(j, pose, body.weapon).center : j.handR;
+          const limbs = strike === "both" ? [j.handL, handR] : strike === "handL" ? [j.handL] : strike === "handR" ? [handR] : strike === "footL" ? [j.ankleL] : strike === "footR" ? [j.ankleR] : [];
           for (const p of limbs) best = Math.min(best, dist(p, hitboxLocal(a)));
         }
         expect(best, `${a.id}: distancia del efector al centro del hitbox`).toBeLessThanOrEqual(a.hitRadius + 0.15);

@@ -7,6 +7,7 @@
  * lo que se ve golpear es exactamente lo que golpea.
  */
 import { v3, type BodyDims, type Pose, type PoseDelta, type V3 } from "./pose";
+import { RAQUETA, type WeaponDef } from "./weapon";
 
 export type Limb = "handL" | "handR" | "footL" | "footR" | "both";
 export type Ease = "in" | "out" | "inout" | "linear";
@@ -32,6 +33,8 @@ export interface CharacterBody {
   colors: { suit: [number, number, number]; suit2: [number, number, number]; skin: [number, number, number]; glove: [number, number, number]; boot: [number, number, number] };
   /** Si existe, el cuerpo se dibuja con este modelo con piel (assets/<id>) en vez de piezas simples. */
   skinned?: string;
+  /** Arma en la mano trasera: con ella golpean las claves de esa mano. */
+  weapon?: WeaponDef;
 }
 
 const P = (x: number, y: number, z: number): V3 => v3(x, y, z);
@@ -340,8 +343,160 @@ const nicoDims: BodyDims = {
   chestWidth: 0.42, chestDepth: 0.26, waistWidth: 0.36, pelvisWidth: 0.38, armRadius: 0.065, foreRadius: 0.055,
   thighRadius: 0.08, shinRadius: 0.07, handSize: 0.09,
 };
-const renameMoves = (moves: Record<string, MoveAnim>, from: string, to: string): Record<string, MoveAnim> =>
-  Object.fromEntries(Object.entries(moves).map(([k, v]) => [k.replace(from, to), v]));
+// Guardia con raqueta: mano delantera alta y abierta (apunta), pala en la mano trasera a la altura del
+// pecho con la cabeza hacia arriba y la goma roja hacia el rival.
+const nicoStance: Pose = {
+  ...ejeStance, pelvis: P(0, 0.85, 0), headPitch: 0.08, chestYaw: 0.3,
+  handL: P(0.14, 1.4, 0.32), handR: P(-0.16, 1.22, 0.2), elbowR: P(-1, -1, -0.4), fist: 0.6,
+  wristPitch: 0.25, wristRoll: 0.9,
+};
+
+/**
+ * Golpes de NICO con la raqueta: técnica real de tenis de mesa (revés, drive, smash, cortado, topspin,
+ * saque) exagerada con poderes. La mano trasera lleva la pala: las claves con `strike: "handR"` colocan
+ * el CENTRO DE LA PALA en el hitbox (ver placeWeapon en animator.ts).
+ */
+const nicoMoves: Record<string, MoveAnim> = {
+  // Revés rápido: la pala cruza el cuerpo y sale con un golpe de muñeca, corto y seco.
+  nico_rapida: {
+    limb: "handR",
+    keys: [
+      { at: 0.6, pose: { handR: P(0.12, 1.22, 0.12), elbowR: P(-0.6, -1, 0.6), chestYaw: 0.55, wristPitch: -0.5, wristRoll: 1.5 }, ease: "out" },
+      { at: 1.0, strike: "handR", pose: { chestYaw: -0.15, spinePitch: 0.2, pelvis: P(0, 0.84, 0.07), elbowR: P(-0.4, -1, 0.3), wristPitch: 0.35, wristRoll: 1.3, handL: P(0.18, 1.42, 0.22) }, ease: "in" },
+      { at: 2.0, strike: "handR", pose: { chestYaw: -0.2, spinePitch: 0.2, pelvis: P(0, 0.84, 0.07), wristPitch: 0.45, wristRoll: 1.3, handL: P(0.18, 1.42, 0.22) } },
+      { at: 2.45, pose: { handR: P(-0.2, 1.45, 0.38), wristPitch: 0.6, wristRoll: 1.1 }, ease: "out" },
+    ],
+  },
+  // Drive de derecha: la pala baja atrás con la cadera cargada y sale hacia arriba y adelante,
+  // terminando por encima del hombro contrario.
+  nico_rapida2: {
+    limb: "handR",
+    keys: [
+      { at: 0.55, pose: { handR: P(-0.45, 1.0, -0.2), elbowR: P(-1, -0.6, -0.6), chestYaw: 0.8, hipYaw: -0.6, spinePitch: 0.18, pelvis: P(0, 0.8, -0.03), wristPitch: -0.45, wristRoll: -0.2 } },
+      { at: 1.0, strike: "handR", pose: { chestYaw: -0.55, hipYaw: -0.05, spinePitch: 0.22, pelvis: P(0, 0.84, 0.08), footR: P(-0.1, 0, -0.18), elbowR: P(-1, -0.5, 0), wristPitch: 0.1, wristRoll: -0.1, handL: P(0.22, 1.35, 0.1) }, ease: "in" },
+      { at: 2.0, strike: "handR", pose: { chestYaw: -0.65, hipYaw: -0.05, spinePitch: 0.2, pelvis: P(0, 0.84, 0.08), footR: P(-0.1, 0, -0.18), wristPitch: 0.25, wristRoll: -0.1, handL: P(0.22, 1.35, 0.1) } },
+      { at: 2.5, pose: { handR: P(0.22, 1.68, 0.22), elbowR: P(-0.3, -0.4, 1), chestYaw: -0.85, wristPitch: 0.5, wristRoll: 0.2 }, ease: "out" },
+    ],
+  },
+  // Patada frontal (la cadena se remata con la pierna): la pala queda armada para el siguiente golpe.
+  nico_rapida3: {
+    limb: "footL",
+    keys: [
+      { at: 0.55, pose: { footL: P(0.1, 0.62, 0.3), kneeL: P(0, 0.5, 1), pelvis: P(0, 0.88, -0.02), spinePitch: -0.05, footR: P(-0.1, 0, -0.18), handR: P(-0.3, 1.35, -0.05), wristPitch: 0.5 }, ease: "out" },
+      { at: 1.0, strike: "footL", pose: { spinePitch: -0.3, pelvis: P(0, 0.9, 0.05), kneeL: P(0, 1, 0.2), handL: P(0.18, 1.45, 0.2), handR: P(-0.32, 1.42, -0.1) }, ease: "in" },
+      { at: 2.0, strike: "footL", pose: { spinePitch: -0.3, pelvis: P(0, 0.9, 0.05), kneeL: P(0, 1, 0.2) } },
+      { at: 2.35, pose: { footL: P(0.12, 0.45, 0.45), kneeL: P(0, 0.5, 1), spinePitch: -0.1 }, ease: "out" },
+    ],
+  },
+  // Smash: la mano delantera apunta arriba, la pala se arma detrás de la cabeza y cae con todo el cuerpo.
+  nico_fuerte: {
+    limb: "handR",
+    keys: [
+      { at: 0.65, pose: { handR: P(-0.28, 1.98, -0.22), elbowR: P(-1, 0.4, -1), handL: P(0.25, 1.88, 0.3), elbowL: P(1, -0.5, 0.3), spinePitch: -0.32, chestYaw: 0.65, hipYaw: -0.5, pelvis: P(0, 0.92, -0.04), headPitch: -0.35, wristPitch: 0.9, wristRoll: 0.1, fist: 0 }, ease: "out" },
+      { at: 1.0, strike: "handR", pose: { spinePitch: 0.5, chestYaw: -0.5, hipYaw: -0.1, pelvis: P(0, 0.8, 0.16), footL: P(0.16, 0, 0.44), footR: P(-0.12, 0.05, -0.3), headPitch: 0.25, elbowR: P(-1, 0.3, 0.2), handL: P(0.3, 1.2, 0.0), wristPitch: -0.25, wristRoll: 0 }, ease: "in" },
+      { at: 2.0, strike: "handR", pose: { spinePitch: 0.55, chestYaw: -0.55, hipYaw: -0.1, pelvis: P(0, 0.79, 0.17), footL: P(0.16, 0, 0.44), headPitch: 0.25, handL: P(0.3, 1.2, 0.0), wristPitch: -0.4, wristRoll: 0 } },
+      { at: 2.45, pose: { handR: P(0.2, 0.9, 0.38), elbowR: P(-0.5, 0, 1), spinePitch: 0.55, pelvis: P(0, 0.78, 0.15), wristPitch: -0.6 }, ease: "out" },
+    ],
+  },
+  // Cortado: golpe de canto descendente con la pala (rompe la guardia).
+  nico_quiebre: {
+    limb: "handR",
+    keys: [
+      { at: 0.7, pose: { handR: P(-0.18, 2.05, -0.02), elbowR: P(-1, 0.3, -1), handL: P(0.2, 1.7, 0.25), spinePitch: -0.25, chestYaw: 0.4, hipYaw: -0.3, pelvis: P(0, 0.92, -0.05), headPitch: -0.2, wristPitch: 0.8, wristRoll: 1.57, fist: 0 }, ease: "inout" },
+      { at: 1.0, strike: "handR", pose: { spinePitch: 0.6, pelvis: P(0, 0.75, 0.12), hipYaw: -0.1, chestYaw: -0.25, footL: P(0.16, 0, 0.36), headPitch: 0.2, elbowR: P(-1, -0.3, 0), wristPitch: -0.3, wristRoll: 1.57, handL: P(0.25, 1.15, 0.05) }, ease: "in" },
+      { at: 2.0, strike: "handR", pose: { spinePitch: 0.62, pelvis: P(0, 0.74, 0.12), hipYaw: -0.1, chestYaw: -0.25, footL: P(0.16, 0, 0.36), headPitch: 0.2, wristPitch: -0.45, wristRoll: 1.57, handL: P(0.25, 1.15, 0.05) } },
+      { at: 2.4, pose: { handR: P(0.02, 0.85, 0.5), spinePitch: 0.62, pelvis: P(0, 0.72, 0.1), footL: P(0.16, 0, 0.36), wristPitch: -0.6, wristRoll: 1.57 } },
+    ],
+  },
+  // Topspin: pala muy baja y cerrada, cepilla hacia arriba con las piernas y lanza al rival al aire.
+  nico_lanzador: {
+    limb: "handR",
+    keys: [
+      { at: 0.6, pose: { pelvis: P(0, 0.68, -0.02), spinePitch: 0.4, chestYaw: 0.7, hipYaw: -0.65, handR: P(-0.38, 0.62, -0.12), elbowR: P(-1, -0.3, -0.6), handL: P(0.2, 1.2, 0.25), wristPitch: -1.1, wristRoll: -0.8 } },
+      { at: 1.0, strike: "handR", pose: { pelvis: P(0, 0.86, 0.06), spinePitch: 0.1, chestYaw: -0.4, hipYaw: -0.1, elbowR: P(-0.5, -1, 0.3), handL: P(0.22, 1.35, 0.12), wristPitch: -0.35, wristRoll: -0.6 }, ease: "in" },
+      { at: 2.0, strike: "handR", pose: { pelvis: P(0, 0.88, 0.06), spinePitch: 0.05, chestYaw: -0.45, handL: P(0.22, 1.35, 0.12), wristPitch: -0.1, wristRoll: -0.6 } },
+      { at: 2.3, pose: { handR: P(-0.02, 2.02, 0.3), elbowR: P(-1, 0, 0), pelvis: P(0, 0.96, 0.04), spinePitch: -0.15, headPitch: -0.3, chestYaw: -0.4, wristPitch: 0.4, wristRoll: -0.3 }, ease: "out" },
+    ],
+  },
+  // Remate aéreo: salto con la pala armada y smash descendente en el aire.
+  nico_remate: {
+    limb: "handR",
+    keys: [
+      { at: 0.6, pose: { pelvis: P(0, 1.1, -0.02), footL: P(0.12, 0.6, 0.12), footR: P(-0.12, 0.4, -0.2), kneeL: P(0, 1, 1), kneeR: P(0, -0.5, 1), spinePitch: -0.3, handR: P(-0.22, 2.2, -0.28), elbowR: P(-1, 0.4, -1), handL: P(0.28, 1.95, 0.25), wristPitch: 0.9, fist: 0 } },
+      { at: 1.0, strike: "handR", pose: { pelvis: P(0, 1.16, 0.05), spinePitch: 0.35, chestYaw: -0.4, footR: P(-0.1, 0.42, -0.25), kneeR: P(0, -0.3, 1), handL: P(0.3, 1.5, -0.05), wristPitch: -0.2 }, ease: "in" },
+      { at: 2.0, strike: "handR", pose: { pelvis: P(0, 1.08, 0.05), spinePitch: 0.4, chestYaw: -0.45, footR: P(-0.1, 0.3, -0.2), handL: P(0.3, 1.5, -0.05), wristPitch: -0.4 } },
+      { at: 2.5, pose: { pelvis: P(0, 0.84, 0.05), handR: P(0.15, 0.95, 0.45), spinePitch: 0.4, footL: P(0.14, 0, 0.3), wristPitch: -0.6 }, ease: "out" },
+    ],
+  },
+  // Saque de fuego: lanza la pelota con la mano libre y la golpea; la pelota sale ardiendo (proyectil).
+  nico_proyectil: {
+    limb: "handR",
+    keys: [
+      { at: 0.35, pose: { handL: P(0.12, 1.02, 0.28), fist: 0, handR: P(-0.38, 1.05, -0.18), elbowR: P(-1, -0.5, -0.5), chestYaw: 0.7, hipYaw: -0.55, pelvis: P(0, 0.82, -0.04), wristPitch: -0.5, wristRoll: -0.3 } },
+      { at: 0.8, pose: { handL: P(0.18, 1.82, 0.32), elbowL: P(1, -0.5, 0.4), handR: P(-0.34, 1.55, -0.24), elbowR: P(-1, 0.2, -1), chestYaw: 0.8, spinePitch: -0.12, pelvis: P(0, 0.86, -0.04), headPitch: -0.3, wristPitch: 0.8, wristRoll: -0.2, fist: 0 }, ease: "out" },
+      { at: 1.0, pose: { handR: P(-0.02, 1.3, 0.55), elbowR: P(-1, -0.4, 0.2), handL: P(0.25, 1.3, 0.05), chestYaw: -0.55, hipYaw: -0.1, spinePitch: 0.22, pelvis: P(0, 0.83, 0.1), footL: P(0.16, 0, 0.38), headPitch: 0.1, wristPitch: 0.15, wristRoll: -0.15 }, ease: "in" },
+      { at: 2.6, pose: { handR: P(0.15, 1.55, 0.4), chestYaw: -0.75, spinePitch: 0.2, pelvis: P(0, 0.83, 0.1), footL: P(0.16, 0, 0.38), wristPitch: 0.5 } },
+    ],
+  },
+  // Embestida: carrera agachada y revés en barrido al llegar.
+  nico_asalto: {
+    limb: "handR",
+    keys: [
+      { at: 0.6, pose: { pelvis: P(0, 0.72, -0.05), spinePitch: 0.5, chestYaw: 0.6, handR: P(0.18, 1.12, 0.05), elbowR: P(-0.5, -1, 0.6), handL: P(0.2, 1.05, -0.15), footR: P(-0.1, 0, -0.38), wristPitch: -0.6, wristRoll: 1.5 } },
+      { at: 1.0, strike: "handR", pose: { pelvis: P(0, 0.95, 0.1), spinePitch: 0.5, chestYaw: -0.3, footR: P(-0.1, 0.45, -0.5), kneeR: P(0, -0.4, -1), footL: P(0.14, 0.06, 0.1), kneeL: P(0, -0.2, 1), handL: P(0.3, 1.1, -0.25), wristPitch: 0.3, wristRoll: 1.3 }, ease: "in" },
+      { at: 2.0, strike: "handR", pose: { pelvis: P(0, 0.92, 0.1), spinePitch: 0.45, chestYaw: -0.4, footR: P(-0.1, 0.3, -0.48), footL: P(0.14, 0.02, 0.12), handL: P(0.3, 1.1, -0.25), wristPitch: 0.45, wristRoll: 1.3 } },
+      { at: 2.4, pose: { pelvis: P(0, 0.82, 0.1), footR: P(-0.12, 0, -0.22), spinePitch: 0.3, handR: P(-0.38, 1.35, 0.3), wristPitch: 0.6 } },
+    ],
+  },
+  // Giro de raqueta: vuelta completa con el brazo extendido; la pala barre el círculo.
+  nico_giro: {
+    limb: "handR",
+    keys: [
+      { at: 0.5, pose: { bodyYaw: -1.0, pelvis: P(0, 0.8, 0), handR: P(-0.45, 1.15, -0.1), spinePitch: 0.2, wristPitch: -0.3 } },
+      { at: 1.0, pose: { bodyYaw: -2.6, pelvis: P(0, 0.84, 0), handR: P(-0.72, 1.2, 0.12), elbowR: P(-1, -0.2, 0), spineRoll: -0.25, spinePitch: 0.1, handL: P(0.3, 1.4, 0.1), footL: P(0.16, 0, 0.1), footR: P(-0.14, 0, -0.14), wristPitch: 0, wristRoll: 0.2 }, ease: "in" },
+      { at: 2.0, pose: { bodyYaw: -5.4, pelvis: P(0, 0.84, 0), handR: P(-0.72, 1.2, 0.12), elbowR: P(-1, -0.2, 0), spineRoll: -0.25, handL: P(0.3, 1.4, 0.1), footL: P(0.16, 0, 0.1), footR: P(-0.14, 0, -0.14), wristPitch: 0, wristRoll: 0.2 }, ease: "linear" },
+      { at: 2.6, pose: { bodyYaw: -6.2, handR: P(-0.3, 1.25, 0.15), spineRoll: 0 }, ease: "out" },
+      { at: 3.0, pose: { bodyYaw: -2 * Math.PI } },
+    ],
+  },
+  // Resonancia: alza la raqueta al cielo y la carga de energía.
+  nico_resonar: {
+    keys: [
+      { at: 0.8, pose: { pelvis: P(0, 0.74, 0), spinePitch: 0.35, handR: P(-0.15, 1.1, 0.25), handL: P(0.12, 1.15, 0.25), hipYaw: -0.1, chestYaw: 0, headPitch: 0.3, wristPitch: -0.4 } },
+      { at: 1.0, pose: { pelvis: P(0, 0.9, 0), spinePitch: -0.2, headPitch: -0.45, handR: P(-0.22, 2.18, 0.08), elbowR: P(-1, 0, 0), handL: P(0.55, 1.55, 0.25), hipYaw: -0.05, chestYaw: 0.1, fist: 0, footL: P(0.22, 0, 0.12), footR: P(-0.2, 0, -0.12), wristPitch: 0, wristRoll: 0 }, ease: "out" },
+      { at: 2.2, pose: { pelvis: P(0, 0.88, 0), spinePitch: -0.18, headPitch: -0.4, handR: P(-0.2, 2.12, 0.08), handL: P(0.52, 1.5, 0.25), hipYaw: -0.05, chestYaw: 0.1, fist: 0, footL: P(0.22, 0, 0.12), footR: P(-0.2, 0, -0.12), wristPitch: 0, wristRoll: 0 } },
+    ],
+  },
+  // Smash relámpago: salto corto, pala cargada de energía y golpe descendente enorme.
+  nico_descarga: {
+    limb: "handR",
+    keys: [
+      { at: 0.7, pose: { pelvis: P(0, 0.98, -0.06), handR: P(-0.3, 2.15, -0.3), elbowR: P(-1, 0.5, -1), handL: P(0.3, 1.9, 0.3), spinePitch: -0.4, chestYaw: 0.75, hipYaw: -0.45, headPitch: -0.35, footR: P(-0.12, 0.1, -0.24), wristPitch: 1.0, fist: 0 } },
+      { at: 1.0, strike: "handR", pose: { pelvis: P(0, 0.78, 0.18), spinePitch: 0.6, chestYaw: -0.55, hipYaw: -0.1, footL: P(0.18, 0, 0.46), footR: P(-0.14, 0, -0.32), headPitch: 0.25, handL: P(0.35, 1.1, -0.05), wristPitch: -0.3 }, ease: "in" },
+      { at: 2.0, strike: "handR", pose: { pelvis: P(0, 0.77, 0.18), spinePitch: 0.62, chestYaw: -0.55, hipYaw: -0.1, footL: P(0.18, 0, 0.46), footR: P(-0.14, 0, -0.32), headPitch: 0.25, handL: P(0.35, 1.1, -0.05), wristPitch: -0.45 } },
+      { at: 2.5, pose: { handR: P(0.18, 0.85, 0.45), spinePitch: 0.6, pelvis: P(0, 0.76, 0.16), footL: P(0.18, 0, 0.46), wristPitch: -0.6 } },
+    ],
+  },
+  // Definitiva "Supernova": drive, revés, drive y smash final encadenados a toda velocidad.
+  nico_definitiva: {
+    limb: "handR",
+    keys: [
+      { at: 0.8, pose: { pelvis: P(0, 0.76, -0.04), spinePitch: 0.3, chestYaw: 0.8, hipYaw: -0.5, handR: P(-0.42, 1.0, -0.2), handL: P(0.2, 1.3, 0.2), wristPitch: -0.5 } },
+      { at: 1.0, strike: "handR", pose: { chestYaw: -0.5, spinePitch: 0.25, pelvis: P(0, 0.82, 0.1), wristPitch: 0.1, wristRoll: -0.1 }, ease: "in" },
+      { at: 1.25, strike: "handR", pose: { chestYaw: 0.45, spinePitch: 0.28, pelvis: P(0, 0.82, 0.12), wristPitch: 0.3, wristRoll: 1.4 }, ease: "in" },
+      { at: 1.5, strike: "handR", pose: { chestYaw: -0.55, spinePitch: 0.28, pelvis: P(0, 0.82, 0.14), wristPitch: 0.1, wristRoll: -0.1 }, ease: "in" },
+      { at: 1.72, pose: { handR: P(-0.28, 2.1, -0.2), elbowR: P(-1, 0.4, -1), spinePitch: -0.3, chestYaw: 0.6, pelvis: P(0, 0.95, 0.1), handL: P(0.3, 1.9, 0.3), wristPitch: 1.0 }, ease: "out" },
+      { at: 2.0, strike: "handR", pose: { chestYaw: -0.55, hipYaw: -0.1, spinePitch: 0.62, pelvis: P(0, 0.76, 0.18), footL: P(0.18, 0, 0.46), footR: P(-0.14, 0, -0.32), handL: P(0.35, 1.1, -0.05), wristPitch: -0.35 }, ease: "in" },
+      { at: 2.5, pose: { handR: P(0.18, 0.85, 0.45), spinePitch: 0.6, pelvis: P(0, 0.76, 0.16), footL: P(0.18, 0, 0.46), wristPitch: -0.6 } },
+    ],
+  },
+  nico_impulso: {
+    keys: [
+      { at: 0.5, pose: { pelvis: P(0, 0.72, 0), spinePitch: 0.6, handL: P(0.25, 1.0, -0.3), handR: P(-0.28, 1.05, -0.35), footR: P(-0.12, 0.2, -0.45), elbowL: P(1, 0, 1), elbowR: P(-1, 0, 1), wristPitch: 0.6 } },
+      { at: 2.0, pose: { pelvis: P(0, 0.74, 0.1), spinePitch: 0.6, handL: P(0.25, 1.0, -0.3), handR: P(-0.28, 1.05, -0.35), footR: P(-0.12, 0.25, -0.5), footL: P(0.14, 0, 0.3), wristPitch: 0.6 } },
+    ],
+  },
+};
 
 export const BODIES: Record<string, CharacterBody> = {
   eje: {
@@ -356,9 +511,11 @@ export const BODIES: Record<string, CharacterBody> = {
   },
   nico: {
     dims: nicoDims,
-    stance: { ...ejeStance, pelvis: P(0, 0.85, 0), handL: P(0.12, 1.42, 0.32), handR: P(-0.05, 1.4, 0.16), headPitch: 0.08 },
-    moves: renameMoves(ejeMoves, "eje_", "nico_"),
-    guard: { handL: P(0.08, 1.52, 0.24), handR: P(-0.04, 1.5, 0.2), elbowL: P(0.6, -1, 0.3), elbowR: P(-0.6, -1, 0.3), spinePitch: 0.2, pelvis: P(0, 0.81, -0.02), headPitch: 0.2, chestYaw: 0.1 },
+    stance: nicoStance,
+    moves: nicoMoves,
+    // Guardia: la pala delante de la cara como escudo.
+    guard: { handL: P(0.12, 1.45, 0.2), handR: P(-0.02, 1.42, 0.24), elbowL: P(0.6, -1, 0.3), elbowR: P(-0.6, -1, 0.3), spinePitch: 0.2, pelvis: P(0, 0.81, -0.02), headPitch: 0.2, chestYaw: 0.1, wristPitch: 0.1, wristRoll: 1.57 },
+    weapon: RAQUETA,
     colors: { suit: [0.11, 0.14, 0.3], suit2: [0.1, 0.12, 0.25], skin: [0.8, 0.62, 0.52], glove: [0.8, 0.62, 0.52], boot: [0.92, 0.92, 0.94] },
     skinned: "nico",
   },
