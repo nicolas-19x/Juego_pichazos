@@ -18,7 +18,10 @@ export interface WeaponDef {
   bladeRadius: number;
 }
 
-export const RAQUETA: WeaponDef = { kind: "raqueta", hand: "handR", grip: 0.05, reach: 0.15, bladeRadius: 0.078 };
+/** La raqueta es más grande que una real (×1,5) para que se lea en la cámara de combate. */
+export const PADDLE_SCALE = 1.5;
+
+export const RAQUETA: WeaponDef = { kind: "raqueta", hand: "handR", grip: 0.05, reach: 0.15 * PADDLE_SCALE, bladeRadius: 0.078 * PADDLE_SCALE };
 
 export interface WeaponFrame {
   grip: V3;

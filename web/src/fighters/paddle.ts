@@ -6,7 +6,8 @@
  * Marco local: origen en el punto de agarre, +Y del mango hacia la pala, +Z = normal de la goma roja.
  */
 import { Color3, DynamicTexture, Mesh, MeshBuilder, Quaternion, Scene, StandardMaterial, TransformNode, Vector3, type ShadowGenerator } from "@babylonjs/core";
-import type { WeaponFrame } from "./weapon";
+import { PADDLE_SCALE, type WeaponFrame } from "./weapon";
+import { FireEmitter } from "../fx/fire";
 
 const BLADE_W = 0.15;
 const BLADE_H = 0.158;
@@ -83,6 +84,8 @@ export class Paddle {
   private energy = 0;
   private color = new Color3(1, 0.45, 0.1);
   private t = 0;
+  private readonly fire: FireEmitter;
+  private visible = 1;
 
   constructor(scene: Scene, shadows: ShadowGenerator | null) {
     this.root = new TransformNode("raqueta", scene);
@@ -180,6 +183,9 @@ export class Paddle {
     this.aura.isVisible = false;
     this.meshes.push(this.aura);
 
+    // Fuego de la pala (shader de llamas + brasas + humo). Va en el mundo: las llamas siempre suben.
+    this.fire = new FireEmitter(scene, 0.5);
+    this.root.scaling.setAll(PADDLE_SCALE);
     this.tip = new TransformNode("raquetaCentro", scene);
     this.tip.parent = this.root;
     this.tip.position.y = BLADE_Y;
@@ -215,13 +221,18 @@ export class Paddle {
     this.aura.isVisible = e > 0.04;
     const s = 1 + 0.12 * Math.sin(this.t * 18) * e;
     this.aura.scaling.set(s, s, 1);
+    // Siempre arde un poco (es la raqueta de fuego); al cargar y golpear, llamarada.
+    const fireColor = this.color.r > this.color.b;
+    this.fire.update(dt, this.tip.getAbsolutePosition(), fireColor ? 0.5 + 0.5 * e : 0.15, this.visible > 0.5 && this.root.isEnabled());
   }
 
   setVisibility(v: number): void {
+    this.visible = v;
     for (const m of this.meshes) if (m !== this.aura) m.visibility = v;
   }
 
   dispose(): void {
+    this.fire.dispose();
     this.root.dispose(false, true);
   }
 }
