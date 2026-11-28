@@ -16,6 +16,13 @@ _Pendiente._ CPU: ? · GPU/VRAM: ? · RAM: ? · Windows (versión ?) · Mando: ?
 ## Decisiones vigentes
 Pilares y alcance del brief; cámara candidata diorama con eje de duelo (pendiente de A/B/C); combate de `COMBAT_DESIGN.md`; vertical slice EJE + BASTIÓN; web con Babylon.js + Havok; WebGL2 base; simulación propia determinista; física solo secundaria.
 
+## Raqueta de fuego, escenario y plan de calidad (28-nov-2026, octava entrega)
+- **Raqueta de NICO** ×1,5 con fuego por shader propio (ruido fractal en tres capas, brasas y humo de partículas) que arde siempre y estalla al cargar y golpear (`fx/fire.ts`).
+- **Escenario:** patio de templo en un jardín japonés. Panorama "Ninomaru Teien" y texturas de adoquín y grava de Poly Haven (CC0, créditos en el README), borde de piedra, columnas bermellón y luz de amanecer.
+- **Estado de calidad (honesto):** los personajes son mallas de baja resolución con el esqueleto de 13 huesos y los pesos que calculé yo; la animación es procedural. Para subir de nivel hace falta un rig humanoide completo (con dedos), animaciones de captura de movimiento (p. ej. Mixamo) y mejores modelos base. Mixamo no acepta los modelos actuales (mallas sueltas, falda de campana).
+- **Herramientas:** `web/tools/export_obj.py` exporta los modelos a OBJ; Blender está disponible como módulo de Python (`bpy`) en el entorno de trabajo. `entregas/modelos/*.zip` contiene los ZIP para Mixamo.
+- **Siguiente:** conectar el PC del creador con Remote Control (carpeta `C:\UmbralModelos`) para rehacer el rig de NICO con Blender y GPU.
+
 ## Combate v2: profundidad, estilos fijos y poderes integrados (28-nov-2026, séptima entrega)
 Diseño completo en [COMBATE_V2.md](COMBATE_V2.md), con el análisis de las referencias y el plan.
 - **Estructura (adaptación de Sifu)** sobre la Firmeza: baja con golpes limpios, bloqueos, contras y esquivas perfectas, y se recupera más lento con poca vida. A cero queda **rota**: Fuerte cerca hace el **Remate**, cinematográfico, invulnerable, de 4 golpes y con lanzamiento final (bandas de cine, cámara lenta y onda).

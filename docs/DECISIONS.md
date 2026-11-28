@@ -37,6 +37,8 @@
 | 28-nov-2026 | Pase de ritmo global (`PACE`) sobre el frame data | Hipótesis | Reescribir cada número | El creador notó el combate lento; un factor documentado es fácil de ajustar tras jugar |
 | 28-nov-2026 | Golpe de contra (+15 % daño, +6 ticks) | Hipótesis | Sin contra | Premia la lectura e interrumpir; da fluidez y variedad de combos |
 | 28-nov-2026 | La simulación TypeScript es la fuente de verdad; el C# de Unity queda desactualizado a propósito | Confirmada | Mantener ambas | Unity está archivado |
+| 28-nov-2026 | Fuego de la raqueta por shader propio (fbm) y no por modelo o vídeo | Confirmada | Modelo/vídeo de fuego | Casi no pesa, reacciona a los golpes y no tiene licencias que revisar |
+| 28-nov-2026 | Escenario de templo con recursos CC0 de Poly Haven | Confirmada | Escenario modelado a mano | Calidad inmediata y licencia libre; sin faroles ni torii en 3D de calidad en CC0 |
 | 28-nov-2026 | Combate v2: Estructura sobre la Firmeza, esquiva perfecta, respuesta, EX, Remate y rango de estilo | Confirmada | Rehacer el sistema | Amplía lo que funcionaba; todo depende de un StyleKit por personaje y los datos de prueba no cambian |
 | 28-nov-2026 | Estilo fijo por personaje (NICO ritmo, ARIANA eco) sin cambio de estilo en combate | Confirmada (creador) | Tres estilos intercambiables | Identidad clara con 2 personajes; menos animaciones y equilibrio más sencillo |
 | 28-nov-2026 | Sin desenfoque de movimiento de pantalla completa; cámara lenta breve y bandas de cine solo en momentos ganados | Confirmada | Desenfoque global | Mantiene la lectura y el rendimiento |

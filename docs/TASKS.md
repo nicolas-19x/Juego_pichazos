@@ -38,6 +38,8 @@
 | W5e | Raqueta de NICO: modelo 3D, golpes de tenis de mesa con poderes y efectos | Claude | **Hecha** (28-nov-2026) |
 | W5f | ARIANA: modelo mejorado, esqueleto con falda, estilo propio con magia y destellos de impacto; roster NICO + ARIANA | Claude | **Hecha** (28-nov-2026) |
 | W5g | Combate v2 (COMBATE_V2.md): Estructura, Remate, esquiva perfecta, respuesta, EX, rutas por situación, estilos fijos, rango de estilo, IA | Claude | **Hecha** (28-nov-2026) |
+| W5h | Raqueta ×1,5 con fuego por shader y escenario de templo con recursos CC0 | Claude | **Hecha** (28-nov-2026) |
+| W5i | Rig humanoide completo de NICO y ARIANA con Blender (mallas continuas, dedos, pesos automáticos) y animaciones de Mixamo | Claude + Creador | **Siguiente** (requiere Remote Control en el PC del creador) |
 | W6 | Abrir en el PC, jugar con los nuevos cuerpos, prueba A/B/C, FPS y datos de hardware | Creador | **Siguiente** |
 | W7 | Optimizar el tamaño del bundle (importaciones por módulo de Babylon; hoy ~5 MB minificado) | Claude | Pendiente (Fase 2) |
 | W8 | Sustituir el sonido procedural por el audio engine v2 de Babylon | Claude | Pendiente (Fase 2) |
