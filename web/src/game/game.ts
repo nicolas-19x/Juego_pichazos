@@ -11,10 +11,11 @@ import { CpuBrain, DIFFICULTIES, DUMMY_MODES, type CpuDifficulty } from "../sim/
 import { HitIntensity } from "../sim/data";
 import { MatchSimulation } from "../sim/match";
 import { Vec2 } from "../sim/math";
-import { createCharacter } from "../sim/roster";
+import { CHARACTER_IDS, createCharacter } from "../sim/roster";
 import { defaultConfig, type CombatEvent } from "../sim/state";
 import { Sfx } from "../audio/sfx";
 import { CameraView } from "../camera/view";
+import { SkinnedRig } from "../fighters/skinned";
 import { FighterView } from "../fighters/view";
 import { Effects } from "../fx/effects";
 import { InputManager } from "../input/input";
@@ -25,7 +26,7 @@ import { Menu, type MatchMode, type MatchSetup } from "../ui/menu";
 import { toWorld, toWorld3 } from "./coords";
 
 const P_COLORS = [new Color3(0.25, 0.55, 1), new Color3(1, 0.5, 0.2)];
-const MATCHUPS: [string, string][] = [["eje", "bastion"], ["bastion", "eje"], ["eje", "eje"], ["bastion", "bastion"]];
+const MATCHUPS: [string, string][] = [["eje", "bastion"], ["nico", "eje"], ["nico", "bastion"], ["bastion", "nico"], ["nico", "nico"], ["eje", "eje"], ["bastion", "bastion"]];
 const CAMERA_LABEL: Record<CameraMode, string> = { Lateral25D: "Cámara A · 2.5D", DioramaEjeDuelo: "Cámara B · diorama", ArenaLibre: "Cámara C · libre" };
 
 export interface GameOptions {
@@ -102,10 +103,12 @@ export class Game {
       this.menu.refresh();
     };
     this.input.assign("single");
-    const chars = ["eje", "bastion"].map((id) => {
-      const def = createCharacter(id);
-      return { id, name: def.displayName, blurb: id === "eje" ? "Ágil y rápido. Combos largos, proyectil y buena movilidad." : "Pesado y resistente. Armadura en sus golpes fuertes y castigos demoledores." };
-    });
+    const BLURBS: Record<string, string> = {
+      eje: "Ágil y rápido. Combos largos, proyectil y buena movilidad.",
+      bastion: "Pesado y resistente. Armadura en sus golpes fuertes y castigos demoledores.",
+      nico: "Callejero y veloz. Jab, cruzado y patadas encadenadas; se mueve más rápido que nadie.",
+    };
+    const chars = CHARACTER_IDS.map((id) => ({ id, name: createCharacter(id).displayName, blurb: BLURBS[id] }));
     this.menu = new Menu(document.body, this.input, {
       start: (setup) => this.startMatch(setup),
       resume: () => this.resume(),
@@ -156,7 +159,11 @@ export class Game {
     this.showHelp = false;
     this.showPanel = false;
     this.paused = false;
-    this.chars = Math.random() < 0.5 ? ["eje", "bastion"] : ["bastion", "eje"];
+    const pick = () => CHARACTER_IDS[Math.floor(Math.random() * CHARACTER_IDS.length)];
+    const a = pick();
+    let b = pick();
+    while (b === a) b = pick();
+    this.chars = [a, b];
     this.newMatch();
     this.sfx.setDucked(true);
     this.menu.showTitle();
@@ -251,7 +258,10 @@ export class Game {
 
     sim.fighters.forEach((f, i) => {
       const v = this.views[i];
-      v.hidden = f.state === "KO" && this.physics.hasRagdoll && this.ragdollOwner === i;
+      const ragdolled = f.state === "KO" && this.physics.hasRagdoll && this.ragdollOwner === i;
+      // El cuerpo con piel sigue al ragdoll; los cuerpos de piezas se sustituyen por él.
+      v.ragdollDrive = ragdolled && v.rig instanceof SkinnedRig ? this.physics.ragdollSegmentEnds() : null;
+      v.hidden = ragdolled && !v.ragdollDrive;
       v.render(f, alpha, this.showHitboxes, dt, (this.paused && !this.debugAnimate) || sim.hitStop > 0);
       const visible = !v.hidden;
       this.physics.setFighterTarget(i, v.interpolated(alpha), f.def.bodyHeight, visible && f.state !== "Knockdown" && f.state !== "KO");
@@ -427,7 +437,7 @@ export class Game {
           const v = this.views[ko.index];
           const p = v.interpolated(1);
           const segs = v.ragdollSegments();
-          if (segs.length > 0) this.physics.spawnRagdollFromSegments(segs, v.rig.materials, this.lastHitDir[ko.index], this.lastHitStrength[ko.index]);
+          if (segs.length > 0) this.physics.spawnRagdollFromSegments(segs, v.rig.materials, this.lastHitDir[ko.index], this.lastHitStrength[ko.index], v.rig instanceof SkinnedRig);
           else this.physics.spawnRagdoll(new Vector3(p.x, Math.max(0, p.y), p.z), v.yaw(ko), ko.def.bodyHeight, P_COLORS[ko.index].scale(0.8), this.lastHitDir[ko.index], this.lastHitStrength[ko.index]);
           this.ragdollOwner = ko.index;
           this.camera.addShake(0.12, 0.3);

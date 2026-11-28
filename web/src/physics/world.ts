@@ -55,7 +55,7 @@ interface Cape {
 }
 
 interface Ragdoll {
-  parts: { mesh: Mesh; agg: PhysicsAggregate }[];
+  parts: { mesh: Mesh; agg: PhysicsAggregate; name?: string; half?: number }[];
   sharedMaterials?: boolean;
 }
 
@@ -475,7 +475,7 @@ export class PhysicsWorld {
    * estaba el miembro animado y las articulaciones se unen en los mismos puntos. Así no hay salto
    * entre la animación y la física.
    */
-  spawnRagdollFromSegments(segs: RagdollSegment[], materials: StandardMaterial[], impulseDir: Vector3, strength: number): void {
+  spawnRagdollFromSegments(segs: RagdollSegment[], materials: StandardMaterial[], impulseDir: Vector3, strength: number, invisible = false): void {
     if (!this.quality.ragdoll) return;
     this.clearRagdoll();
     const parts: Ragdoll["parts"] = [];
@@ -496,12 +496,14 @@ export class PhysicsWorld {
       m.rotationQuaternion = new Quaternion();
       Quaternion.FromUnitVectorsToRef(Vector3.Up(), dir.scale(1 / length), m.rotationQuaternion);
       m.computeWorldMatrix(true);
-      this.shadows?.addShadowCaster(m);
+      // Invisible: un cuerpo con piel sigue a las piezas (ver ragdollSegmentEnds).
+      if (invisible) m.isVisible = false;
+      else this.shadows?.addShadowCaster(m);
       const agg = new PhysicsAggregate(m, PhysicsShapeType.CAPSULE, { mass: s.mass, friction: 0.7, restitution: 0.05 }, this.scene);
       agg.body.setLinearDamping(0.1);
       agg.body.setAngularDamping(0.8);
       this.filter(agg, G.RAGDOLL, G.STATIC | G.PROP | G.DEBRIS);
-      parts.push({ mesh: m, agg });
+      parts.push({ mesh: m, agg, name: s.name, half: length / 2 });
       bodies.set(s.name, { body: agg.body, mesh: m });
     }
     const seg = (n: string) => segs.find((x) => x.name === n)!;
@@ -552,6 +554,18 @@ export class PhysicsWorld {
       p.mesh.dispose();
     }
     this.ragdoll = null;
+  }
+
+  /** Extremos actuales (mundo) de cada pieza del ragdoll creado a partir de segmentos. */
+  ragdollSegmentEnds(): Map<string, { a: Vector3; b: Vector3 }> | null {
+    if (!this.ragdoll) return null;
+    const out = new Map<string, { a: Vector3; b: Vector3 }>();
+    for (const p of this.ragdoll.parts) {
+      if (!p.name || p.half === undefined) return null;
+      const wm = p.mesh.computeWorldMatrix(true);
+      out.set(p.name, { a: Vector3.TransformCoordinates(new Vector3(0, -p.half, 0), wm), b: Vector3.TransformCoordinates(new Vector3(0, p.half, 0), wm) });
+    }
+    return out;
   }
 
   get hasRagdoll(): boolean {

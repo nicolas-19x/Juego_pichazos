@@ -16,6 +16,12 @@ _Pendiente._ CPU: ? · GPU/VRAM: ? · RAM: ? · Windows (versión ?) · Mando: ?
 ## Decisiones vigentes
 Pilares y alcance del brief; cámara candidata diorama con eje de duelo (pendiente de A/B/C); combate de `COMBAT_DESIGN.md`; vertical slice EJE + BASTIÓN; web con Babylon.js + Havok; WebGL2 base; simulación propia determinista; física solo secundaria.
 
+## NICO, personaje con modelo escaneado (28-nov-2026, cuarta entrega)
+- Tercer personaje jugable a partir del modelo `Modelo_Nico_HD_final.glb` (malla estática con colores por vértice) y tres imágenes de referencia.
+- Proceso en `web/tools/nico`: reducción a ~80k triángulos; UV con xatlas; texturas horneadas mezclando colores del modelo con las fotos de frente y espalda proyectadas (cara, pelo y sudadera nítidos); esqueleto de 13 huesos y pesos de piel por regiones.
+- En el juego, `SkinnedRig` mueve los huesos con el mismo animador procedural (todos los golpes de EJE con nombres propios: Jab, Cruzado, Uppercut, Patada giratoria…). Skinning en GPU, contorno, sombras, autoiluminación suave con la textura y ragdoll al K.O. que arrastra el cuerpo con piel.
+- Juego: frame data base de EJE con 960 de vida y algo más de velocidad al caminar. Limitaciones: manos abiertas (el modelo no tiene dedos articulados) y el pelo es un volumen sencillo.
+
 ## PvP local en el mismo PC (28-nov-2026, tercera entrega)
 - **Menú de inicio** (Versus CPU con dificultad, Versus 2 jugadores, Entrenamiento, Controles) con una demostración CPU contra CPU de fondo. Selección de personaje por jugador (A/D para P1, ←/→ para P2, o ratón y mando).
 - **Asignación automática:** sin mandos, teclado compartido (P1 WASD + F G H V B T; P2 flechas + K L Ñ , . O, o el numérico si lo hay); con 1 mando, P1 teclado y P2 mando; con 2 mandos, uno por jugador. Se recalcula al conectar o desconectar.

@@ -11,10 +11,13 @@ import { FighterAnimator } from "./animator";
 import { ALT_COLORS } from "./moves";
 import { v3 } from "./pose";
 import { HumanoidRig, type RagdollSegment } from "./rig";
+import { SkinnedRig } from "./skinned";
 
 export class FighterView {
   readonly root: TransformNode;
-  readonly rig: HumanoidRig;
+  readonly rig: HumanoidRig | SkinnedRig;
+  /** Extremos de las piezas del ragdoll (mundo): el cuerpo con piel los sigue tras el K.O. */
+  ragdollDrive: Map<string, { a: Vector3; b: Vector3 }> | null = null;
   readonly animator: FighterAnimator;
   private readonly guard: Mesh;
   private readonly guardMat: StandardMaterial;
@@ -40,7 +43,9 @@ export class FighterView {
     this.root = new TransformNode(`P${fighter.index + 1}`, scene);
     this.animator = new FighterAnimator(fighter.def.id);
     const alt = altPalette ? ALT_COLORS[fighter.def.id] : undefined;
-    this.rig = new HumanoidRig(scene, alt ? { ...this.animator.body, colors: alt } : this.animator.body, this.root, shadows);
+    this.rig = this.animator.body.skinned
+      ? new SkinnedRig(scene, this.animator.body, this.root, shadows, altPalette)
+      : new HumanoidRig(scene, alt ? { ...this.animator.body, colors: alt } : this.animator.body, this.root, shadows);
     // Los cuerpos no brillan: la capa de brillo queda para energía, estelas y chispas.
     const glow = scene.effectLayers?.find((l) => l.getClassName() === "GlowLayer") as { addExcludedMesh?: (m: Mesh) => void } | undefined;
     for (const m of this.rig.allMeshes) glow?.addExcludedMesh?.(m);
@@ -145,7 +150,13 @@ export class FighterView {
     const s = Math.sin(yaw);
     const local = v3(this.velocity.x * c - this.velocity.z * s, 0, this.velocity.x * s + this.velocity.z * c);
     const out = this.animator.update(f, frozen ? 0 : Math.min(0.999, alpha), local, frozen ? 0 : dt);
-    this.rig.apply(out.pose);
+    if (this.ragdollDrive && this.rig instanceof SkinnedRig) {
+      this.root.computeWorldMatrix(true);
+      this.rig.root.computeWorldMatrix(true);
+      this.rig.applyRagdoll(this.ragdollDrive);
+    } else {
+      this.rig.apply(out.pose);
+    }
     this.rig.highlight(out.windup, out.strike);
     // Estelas: visibles en el golpe; se desvanecen rápido en la recuperación.
     for (const t of this.trails) {

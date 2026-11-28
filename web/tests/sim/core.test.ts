@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { Btn, CombatClock, InputBuffer } from "../../src/sim/core";
 import { getAction, resolveMove, validateCharacter } from "../../src/sim/data";
 import { Vec2, rotateY } from "../../src/sim/math";
-import { createBastion, createEje } from "../../src/sim/roster";
+import { createBastion, createEje, createNico } from "../../src/sim/roster";
 
 describe("Núcleo", () => {
   it("60 frames de 60 Hz dan 60 ticks", () => {
@@ -48,6 +48,7 @@ describe("Núcleo", () => {
   it("las definiciones del roster son válidas", () => {
     expect(validateCharacter(createEje())).toEqual([]);
     expect(validateCharacter(createBastion())).toEqual([]);
+    expect(validateCharacter(createNico())).toEqual([]);
   });
 
   it("EJE y BASTIÓN se diferencian", () => {

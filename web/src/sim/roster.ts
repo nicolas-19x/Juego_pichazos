@@ -250,4 +250,25 @@ export function createBastion(): CharacterDefinition {
   return c;
 }
 
-export const createCharacter = (id: string): CharacterDefinition => (id === "bastion" ? createBastion() : createEje());
+/**
+ * NICO: personaje con cuerpo escaneado (modelo con piel y texturas). Comparte el frame data base de
+ * EJE (complexión parecida) con identificadores propios, algo más de agilidad y algo menos de vida.
+ */
+export function createNico(): CharacterDefinition {
+  const c = JSON.parse(JSON.stringify(createEje()).replace(/"eje_/g, '"nico_')) as CharacterDefinition;
+  c.id = "nico";
+  c.displayName = "NICO";
+  c.maxHealth = 960;
+  c.walkForward *= 1.06;
+  c.sideWalk *= 1.06;
+  const names: Record<string, string> = {
+    nico_rapida: "Jab", nico_rapida2: "Cruzado", nico_rapida3: "Patada frontal", nico_fuerte: "Patada alta",
+    nico_quiebre: "Martillo", nico_lanzador: "Uppercut", nico_remate: "Patada en caída", nico_asalto: "Entrada", nico_giro: "Patada giratoria",
+  };
+  for (const a of c.actions) if (names[a.id]) a.displayName = names[a.id];
+  return c;
+}
+
+export const CHARACTER_IDS = ["eje", "bastion", "nico"] as const;
+
+export const createCharacter = (id: string): CharacterDefinition => (id === "bastion" ? createBastion() : id === "nico" ? createNico() : createEje());

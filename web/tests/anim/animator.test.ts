@@ -3,10 +3,10 @@ import { actionTime, evalMove, FighterAnimator, hitboxLocal } from "../../src/fi
 import { BODIES } from "../../src/fighters/moves";
 import { dist, solvePose, v3, type Pose } from "../../src/fighters/pose";
 import { firstActiveTick, lastActiveTick, totalTicks } from "../../src/sim/data";
-import { createBastion, createEje } from "../../src/sim/roster";
+import { createBastion, createEje, createNico } from "../../src/sim/roster";
 import { Fighter, type FighterState } from "../../src/sim/state";
 
-const CHARS = [createEje(), createBastion()];
+const CHARS = [createEje(), createBastion(), createNico()];
 
 const finitePose = (p: Pose) => Object.values(p).every((v) => (typeof v === "number" ? Number.isFinite(v) : Object.values(v).every((x) => Number.isFinite(x as number))));
 

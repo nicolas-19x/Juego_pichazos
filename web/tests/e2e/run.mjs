@@ -98,11 +98,11 @@ try {
   const title = await p3.evaluate(() => document.querySelector(".menu h2")?.textContent);
   check("selección de personajes en Versus 2 jugadores", title === "Versus 2 jugadores", String(title));
   await p3.keyboard.press("KeyD"); // P1 cambia de personaje (EJE → BASTIÓN)
-  await p3.keyboard.press("ArrowRight"); // P2 cambia (BASTIÓN → EJE)
+  await p3.keyboard.press("ArrowRight"); // P2 cambia (BASTIÓN → NICO, el modelo con piel)
   await p3.keyboard.press("Enter"); await sleep(200);
   check("el menú se cierra al empezar", !(await menuOn()));
   const picked = await p3.evaluate(() => window.__umbral.game.sim.current.fighters.map((f) => f.def.id).join(","));
-  check("cada jugador elige su personaje", picked === "bastion,eje", picked);
+  check("cada jugador elige su personaje", picked === "bastion,nico", picked);
   await p3.waitForFunction(() => window.__umbral.game.sim.current.phase === "Fighting", null, { timeout: 30000 });
   const pos = () => p3.evaluate(() => window.__umbral.game.sim.current.fighters.map((f) => f.position.x));
   const [a0, b0] = await pos();
@@ -115,7 +115,7 @@ try {
   await p3.keyboard.press("KeyK"); await sleep(500);
   await p3.keyboard.press("KeyF"); await sleep(500);
   const acts = await p3.evaluate(() => window.__umbral.game.eventLog.filter((e) => e.startsWith("ActionStarted:")).join(" "));
-  check("K lanza la Rápida de P2 y F la de P1", acts.includes(":bastion_rapida") && acts.includes(":eje_rapida"), acts);
+  check("K lanza la Rápida de P2 y F la de P1", acts.includes(":bastion_rapida") && acts.includes(":nico_rapida"), acts);
   await p3.keyboard.press("KeyG"); await sleep(300);
   check("G (Fuerte de P1) no activa la herramienta de física", await p3.evaluate(() => window.__umbral.game.physicsViewer === null));
   await shot(p3, "09_versus_teclado");
@@ -125,6 +125,14 @@ try {
   await shot(p3, "10_pausa");
   await p3.keyboard.press("Escape"); await sleep(200);
   check("Esc en la pausa continúa", !(await menuOn()) && !(await p3.evaluate(() => window.__umbral.game.paused)));
+  // K.O. de NICO: el cuerpo con piel sigue al ragdoll.
+  await p3.evaluate(() => { const g = window.__umbral.game; g.setAutoplay(true); g.sim.current.fighters[1].health = 20; });
+  const t0 = Date.now();
+  while (Date.now() - t0 < 120000 && (await p3.evaluate(() => window.__umbral.game.counters.kos)) === 0) await sleep(250);
+  await sleep(800);
+  const drive = await p3.evaluate(() => { const g = window.__umbral.game; return { kos: g.counters.kos, driven: !!g.views[1].ragdollDrive || g.sim.current.fighters[1].state !== "KO", hidden: g.views[1].hidden }; });
+  await shot(p3, "11_nico_ko");
+  check("NICO cae con su cuerpo (ragdoll con piel)", drive.kos >= 1 && drive.driven && !drive.hidden, JSON.stringify(drive));
   await p3.close();
 } catch (e) {
   check("ejecución", false, String(e));

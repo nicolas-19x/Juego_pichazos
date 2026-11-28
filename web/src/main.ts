@@ -7,6 +7,7 @@ import { Engine, WebGPUEngine, type AbstractEngine } from "@babylonjs/core";
 import type { CameraMode } from "./sim/camera";
 import { Game } from "./game/game";
 import { loadHavok } from "./physics/world";
+import { loadSkinnedAssets } from "./fighters/skinned";
 import { createScene, type QualityLevel } from "./render/scene";
 
 declare global {
@@ -38,6 +39,8 @@ async function main(): Promise<void> {
 
   loading.textContent = "Cargando física (Havok)…";
   const havok = await loadHavok();
+  loading.textContent = "Cargando personajes…";
+  await loadSkinnedAssets();
 
   const scene = createScene(engine);
   const game = new Game(engine, scene, havok, document.getElementById("hud")!, {
