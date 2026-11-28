@@ -31,3 +31,6 @@
 | 27-nov-2026 | Física a 60 Hz con acumulador (`setSubTimeStep`) | Confirmada | Paso variable por frame | Estabilidad independiente de los FPS |
 | 27-nov-2026 | Entrega en un solo HTML (vite-plugin-singlefile, wasm incluido) | Confirmada | Servidor local / Electron | Doble clic sin instalación; Electron queda para la fase final |
 | 27-nov-2026 | Sonido procedural con Web Audio en el graybox | Graybox | Audio engine v2 ya | Sin archivos ni licencias; se sustituye en la Fase 2 |
+| 28-nov-2026 | Cuerpos humanoides procedurales (piezas + IK de dos huesos) en lugar de modelos importados | Graybox | Modelos glTF (Mixamo, Quaternius) | Sin descargas ni licencias. Claude puede verificar cada pose con capturas. La mano o el pie coincide con el hitbox. Se sustituirá por modelos riggeados en la Fase 3 |
+| 28-nov-2026 | Animación muestreada por el tick de la acción (línea de tiempo normalizada preparación/activa/recuperación) | Confirmada | Clips con duración propia | La animación se ajusta sola al cambiar el frame data y nunca decide el combate |
+| 28-nov-2026 | Capas con física desactivadas por defecto | Temporal | Mantenerlas | Distraían de los cuerpos; se reactivan en `PHYSICS_QUALITY` |

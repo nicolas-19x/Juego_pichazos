@@ -13,5 +13,5 @@ export default defineConfig(({ mode }) => ({
     target: "es2022",
   },
   optimizeDeps: { exclude: ["@babylonjs/havok"] },
-  test: { include: ["tests/sim/**/*.test.ts"] },
+  test: { include: ["tests/sim/**/*.test.ts", "tests/anim/**/*.test.ts"] },
 }));

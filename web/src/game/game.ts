@@ -10,6 +10,7 @@ import { CombatClock, emptyInput, type InputFrame } from "../sim/core";
 import { CpuBrain, DIFFICULTIES, DUMMY_MODES, type CpuDifficulty } from "../sim/cpu";
 import { HitIntensity } from "../sim/data";
 import { MatchSimulation } from "../sim/match";
+import { Vec2 } from "../sim/math";
 import { createCharacter } from "../sim/roster";
 import { defaultConfig, type CombatEvent } from "../sim/state";
 import { Sfx } from "../audio/sfx";
@@ -131,7 +132,7 @@ export class Game {
     sim.fighters.forEach((f, i) => {
       const v = this.views[i];
       v.hidden = f.state === "KO" && this.physics.hasRagdoll && this.ragdollOwner === i;
-      v.render(f, alpha, this.showHitboxes, dt);
+      v.render(f, alpha, this.showHitboxes, dt, (this.paused && !this.debugAnimate) || sim.hitStop > 0);
       const visible = !v.hidden;
       this.physics.setFighterTarget(i, v.interpolated(alpha), f.def.bodyHeight, visible && f.state !== "Knockdown" && f.state !== "KO");
       this.physics.setCapeAnchor(i, v.capeAnchor(f, alpha), v.yaw(f), visible);
@@ -157,6 +158,7 @@ export class Game {
 
   private ragdollOwner = -1;
   private occluders: Mesh[] = [];
+  private debugAnimate = false;
 
   private tick(): void {
     const sim = this.sim.current;
@@ -203,6 +205,7 @@ export class Game {
           this.counters.guardBreaks += e.outcome === "GuardBreak" ? 1 : 0;
           this.views[e.defender].hitFlash(3);
           this.views[e.defender].hitShake(0.08 + 0.04 * k);
+          this.views[e.defender].animator.onHit(k);
           if (e.intensity >= HitIntensity.Fuerte) this.camera.addShake(0.05 + 0.05 * (k - 2), 0.18);
           this.lastHitDir[e.defender] = dir;
           this.lastHitStrength[e.defender] = 1 + k;
@@ -281,7 +284,9 @@ export class Game {
           // Ragdoll al K.O.: la cápsula se sustituye por un cuerpo articulado con física.
           const v = this.views[ko.index];
           const p = v.interpolated(1);
-          this.physics.spawnRagdoll(new Vector3(p.x, Math.max(0, p.y), p.z), v.yaw(ko), ko.def.bodyHeight, P_COLORS[ko.index].scale(0.8), this.lastHitDir[ko.index], this.lastHitStrength[ko.index]);
+          const segs = v.ragdollSegments();
+          if (segs.length > 0) this.physics.spawnRagdollFromSegments(segs, v.rig.materials, this.lastHitDir[ko.index], this.lastHitStrength[ko.index]);
+          else this.physics.spawnRagdoll(new Vector3(p.x, Math.max(0, p.y), p.z), v.yaw(ko), ko.def.bodyHeight, P_COLORS[ko.index].scale(0.8), this.lastHitDir[ko.index], this.lastHitStrength[ko.index]);
           this.ragdollOwner = ko.index;
           this.camera.addShake(0.12, 0.3);
         }
@@ -420,6 +425,49 @@ export class Game {
 
   setPaused(on: boolean): void {
     this.paused = on;
+  }
+
+  /**
+   * Depuración de animación: congela al luchador i en una acción y tick concretos (o en un estado),
+   * con el rival a `distance` metros. Sirve para las hojas de poses automáticas.
+   */
+  debugPose(i: number, actionId: string | null, tick: number, state: string = "Action", distance = 1.6): void {
+    const sim = this.sim.current;
+    this.paused = true;
+    this.debugAnimate = true;
+    this.showHelp = false;
+    this.showPanel = false;
+    this.camera.solver.settings.lateralMinDistance = 4.2;
+    this.camera.solver.settings.lateralBaseDistance = 3.2;
+    const [a, b] = sim.fighters;
+    a.position = new Vec2(-distance / 2, 0);
+    b.position = new Vec2(distance / 2, 0);
+    a.facing = new Vec2(1, 0);
+    b.facing = new Vec2(-1, 0);
+    a.height = 0;
+    b.height = 0;
+    for (const f of sim.fighters) {
+      f.state = "Neutral";
+      f.action = null;
+    }
+    const f = sim.fighters[i];
+    if (actionId) {
+      const act = f.def.actions.find((x) => x.id === actionId);
+      if (!act) return;
+      f.state = "Action";
+      f.action = act;
+      f.actionTick = tick;
+      f.actionInstance++;
+    } else {
+      f.state = state as typeof f.state;
+      f.stateTick = tick;
+      f.stateDuration = 30;
+      if (state === "Airborne") {
+        f.height = 1.0;
+        f.verticalVelocity = -2;
+      }
+    }
+    this.views.forEach((v, k) => v.snap(sim.fighters[k]));
   }
 
   /** Avanza la simulación de forma determinista (pruebas): n ticks sin depender del reloj. */

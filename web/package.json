@@ -2,7 +2,7 @@
   "name": "umbral-web",
   "private": true,
   "version": "0.1.0",
-  "description": "UMBRAL — graybox web (Fase 1): combate 1v1 con Babylon.js + Havok",
+  "description": "UMBRAL \u2014 graybox web (Fase 1): combate 1v1 con Babylon.js + Havok",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -11,7 +11,8 @@
     "preview": "vite preview",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "e2e": "node tests/e2e/run.mjs"
+    "e2e": "node tests/e2e/run.mjs",
+    "poses": "node tests/e2e/poses.mjs"
   },
   "dependencies": {
     "@babylonjs/core": "9.38.0",

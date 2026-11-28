@@ -13,5 +13,5 @@
     "skipLibCheck": true,
     "types": ["vite/client"]
   },
-  "include": ["src", "tests/sim", "vite.config.ts"]
+  "include": ["src", "tests/sim", "tests/anim", "vite.config.ts"]
 }

@@ -12,6 +12,7 @@ import {
 } from "@babylonjs/core";
 import HavokPhysics from "@babylonjs/havok";
 import havokWasmUrl from "@babylonjs/havok/lib/esm/HavokPhysics.wasm?url";
+import type { RagdollSegment } from "../fighters/rig";
 
 /** Grupos de colisión (máscaras de bits). */
 const G = { STATIC: 1, PROP: 2, FIGHTER: 4, CAPE: 8, DEBRIS: 16, RAGDOLL: 32 } as const;
@@ -25,8 +26,9 @@ export interface PhysicsQuality {
 
 export const PHYSICS_QUALITY: Record<"bajo" | "medio" | "alto", PhysicsQuality> = {
   bajo: { props: true, maxDebris: 12, capes: false, ragdoll: true },
-  medio: { props: true, maxDebris: 30, capes: true, ragdoll: true },
-  alto: { props: true, maxDebris: 60, capes: true, ragdoll: true },
+  // Capas desactivadas mientras el foco son los cuerpos y sus animaciones (se pueden reactivar aquí).
+  medio: { props: true, maxDebris: 30, capes: false, ragdoll: true },
+  alto: { props: true, maxDebris: 60, capes: false, ragdoll: true },
 };
 
 interface Debris {
@@ -54,6 +56,7 @@ interface Cape {
 
 interface Ragdoll {
   parts: { mesh: Mesh; agg: PhysicsAggregate }[];
+  sharedMaterials?: boolean;
 }
 
 /** Carga el wasm de Havok desde el propio proyecto (nunca desde el CDN). */
@@ -456,6 +459,81 @@ export class PhysicsWorld {
     pelvis.applyImpulse(dir.scale(strength * 10), pelvis.transformNode.getAbsolutePosition());
     head.applyImpulse(dir.scale(strength * 3), head.transformNode.getAbsolutePosition());
     this.ragdoll = { parts };
+    this.stats.ragdolls++;
+  }
+
+  /**
+   * Ragdoll construido desde la pose actual del cuerpo humanoide: cada pieza (cápsula) aparece donde
+   * estaba el miembro animado y las articulaciones se unen en los mismos puntos. Así no hay salto
+   * entre la animación y la física.
+   */
+  spawnRagdollFromSegments(segs: RagdollSegment[], materials: StandardMaterial[], impulseDir: Vector3, strength: number): void {
+    if (!this.quality.ragdoll) return;
+    this.clearRagdoll();
+    const parts: Ragdoll["parts"] = [];
+    const bodies = new Map<string, { body: PhysicsBody; mesh: Mesh }>();
+    const matFor = (name: string): StandardMaterial => {
+      const pick = (key: string) => materials.find((m) => m.name === key) ?? materials[0];
+      if (name.startsWith("head")) return pick("skin");
+      if (name.startsWith("foreArm")) return pick("skin");
+      if (name.startsWith("thigh") || name.startsWith("shin")) return pick("suit2");
+      return pick("suit");
+    };
+    for (const s of segs) {
+      const dir = s.b.subtract(s.a);
+      const length = Math.max(0.05, dir.length());
+      const m = MeshBuilder.CreateCapsule(`rd_${s.name}`, { height: length + s.radius * 2, radius: s.radius, tessellation: 12 }, this.scene);
+      m.material = matFor(s.name);
+      m.position.copyFrom(s.a.add(s.b).scale(0.5));
+      m.rotationQuaternion = new Quaternion();
+      Quaternion.FromUnitVectorsToRef(Vector3.Up(), dir.scale(1 / length), m.rotationQuaternion);
+      m.computeWorldMatrix(true);
+      this.shadows?.addShadowCaster(m);
+      const agg = new PhysicsAggregate(m, PhysicsShapeType.CAPSULE, { mass: s.mass, friction: 0.7, restitution: 0.05 }, this.scene);
+      agg.body.setLinearDamping(0.1);
+      agg.body.setAngularDamping(0.8);
+      this.filter(agg, G.RAGDOLL, G.STATIC | G.PROP | G.DEBRIS);
+      parts.push({ mesh: m, agg });
+      bodies.set(s.name, { body: agg.body, mesh: m });
+    }
+    const seg = (n: string) => segs.find((x) => x.name === n)!;
+    const link = (a: string, b: string, at: Vector3, lim: [number, number, number]) => {
+      const A = bodies.get(a);
+      const B = bodies.get(b);
+      if (!A || !B) return;
+      const pivotA = Vector3.TransformCoordinates(at, A.mesh.getWorldMatrix().clone().invert());
+      const pivotB = Vector3.TransformCoordinates(at, B.mesh.getWorldMatrix().clone().invert());
+      const c = new Physics6DoFConstraint(
+        { pivotA, pivotB, axisA: new Vector3(1, 0, 0), axisB: new Vector3(1, 0, 0), perpAxisA: new Vector3(0, 1, 0), perpAxisB: new Vector3(0, 1, 0), collision: false },
+        [
+          { axis: PhysicsConstraintAxis.LINEAR_DISTANCE, minLimit: 0, maxLimit: 0 },
+          { axis: PhysicsConstraintAxis.ANGULAR_X, minLimit: -lim[0], maxLimit: lim[0] },
+          { axis: PhysicsConstraintAxis.ANGULAR_Y, minLimit: -lim[1], maxLimit: lim[1] },
+          { axis: PhysicsConstraintAxis.ANGULAR_Z, minLimit: -lim[2], maxLimit: lim[2] },
+        ],
+        this.scene,
+      );
+      A.body.addConstraint(B.body, c);
+    };
+    link("pelvis", "chest", seg("chest").a, [0.5, 0.4, 0.4]);
+    link("chest", "head", seg("head").a, [0.7, 0.7, 0.5]);
+    link("chest", "upperArmL", seg("upperArmL").a, [1.5, 1.0, 1.5]);
+    link("chest", "upperArmR", seg("upperArmR").a, [1.5, 1.0, 1.5]);
+    link("upperArmL", "foreArmL", seg("foreArmL").a, [1.4, 0.2, 0.3]);
+    link("upperArmR", "foreArmR", seg("foreArmR").a, [1.4, 0.2, 0.3]);
+    link("pelvis", "thighL", seg("thighL").a, [1.3, 0.4, 0.6]);
+    link("pelvis", "thighR", seg("thighR").a, [1.3, 0.4, 0.6]);
+    link("thighL", "shinL", seg("shinL").a, [1.3, 0.05, 0.05]);
+    link("thighR", "shinR", seg("shinR").a, [1.3, 0.05, 0.05]);
+
+    const dir = impulseDir.normalizeToNew();
+    dir.y = 0.5;
+    dir.normalize();
+    for (const [name, k] of [["chest", 16], ["pelvis", 9], ["head", 3]] as const) {
+      const b = bodies.get(name);
+      if (b) b.body.applyImpulse(dir.scale(strength * k), b.mesh.getAbsolutePosition());
+    }
+    this.ragdoll = { parts, sharedMaterials: true };
     this.stats.ragdolls++;
   }
 

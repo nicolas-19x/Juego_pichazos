@@ -39,6 +39,18 @@ export function setupLighting(scene: Scene, camera: Camera, quality: QualityLeve
   sun.intensity = 1.6;
   sun.diffuse = new Color3(1, 0.95, 0.88);
 
+  // Luz de relleno que sigue a la cámara: los cuerpos se leen aunque la luz principal venga de atrás.
+  const fill = new DirectionalLight("fill", new Vector3(0, -0.3, 1), scene);
+  fill.intensity = 0.55;
+  fill.diffuse = new Color3(0.85, 0.9, 1);
+  fill.specular = new Color3(0.2, 0.2, 0.2);
+  scene.onBeforeRenderObservable.add(() => {
+    const cam = scene.activeCamera;
+    if (!cam) return;
+    const dir = cam.getForwardRay(1).direction;
+    fill.direction.set(dir.x, dir.y - 0.35, dir.z);
+  });
+
   let shadows: ShadowGenerator | null = null;
   if (quality !== "bajo") {
     shadows = new ShadowGenerator(quality === "alto" ? 2048 : 1024, sun);
