@@ -41,3 +41,4 @@ web/tests/e2e/out/
 web/node_modules/
 web/dist/
 web/dist-single/
+__pycache__/
