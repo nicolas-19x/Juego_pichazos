@@ -4,10 +4,10 @@ import { BODIES } from "../../src/fighters/moves";
 import { weaponFrame } from "../../src/fighters/weapon";
 import { dist, solvePose, v3, type Pose } from "../../src/fighters/pose";
 import { firstActiveTick, lastActiveTick, totalTicks } from "../../src/sim/data";
-import { createBastion, createEje, createNico } from "../../src/sim/roster";
+import { createAriana, createNico } from "../../src/sim/roster";
 import { Fighter, type FighterState } from "../../src/sim/state";
 
-const CHARS = [createEje(), createBastion(), createNico()];
+const CHARS = [createNico(), createAriana()];
 
 const finitePose = (p: Pose) => Object.values(p).every((v) => (typeof v === "number" ? Number.isFinite(v) : Object.values(v).every((x) => Number.isFinite(x as number))));
 

@@ -112,7 +112,7 @@ export class FighterAnimator {
   private time = 0;
 
   constructor(characterId: string) {
-    this.body = BODIES[characterId] ?? BODIES.eje;
+    this.body = BODIES[characterId] ?? BODIES.nico;
     this.last = clonePose(this.body.stance);
     this.entry = this.last;
   }

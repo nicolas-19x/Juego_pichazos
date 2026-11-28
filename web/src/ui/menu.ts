@@ -44,7 +44,7 @@ export class Menu {
   private screen: Screen = null;
   private cursor = 0;
   private items: Item[] = [];
-  private setup: MatchSetup = { mode: "cpu", p1: "eje", p2: "bastion", difficulty: "Normal" };
+  private setup: MatchSetup = { mode: "cpu", p1: "nico", p2: "ariana", difficulty: "Normal" };
   private endText = "";
   private controlsBack: Screen = "title";
 

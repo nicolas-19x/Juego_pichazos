@@ -3,16 +3,22 @@
  * animador procedural que a los demás (poses → solvePose → articulaciones); aquí cada articulación
  * se convierte en la matriz de un hueso y la GPU deforma la malla (skinning de 4 huesos por vértice).
  *
- * Datos (web/src/assets/nico, generados por web/tools/nico): nico.bin con cabecera JSON
- * (huesos, articulaciones de la pose de referencia, mallas) y dos texturas horneadas (cuerpo y cabeza).
+ * Datos (web/src/assets/<id>, generados por web/tools/<id>): <id>.bin con cabecera JSON
+ * (huesos, articulaciones de la pose de referencia, mallas con su material) y texturas JPG.
+ * ARIANA añade un hueso de falda (vuelo en giros y vaivén al moverse), colores de vértice
+ * (fruncido del corpiño), lentejuelas que centellean y gemas de la tiara que brillan.
  */
 import {
-  Bone, Color3, Matrix, Mesh, Scene, Skeleton, StandardMaterial, Texture, TransformNode, Vector3, VertexBuffer, VertexData,
+  Bone, Color3, DynamicTexture, Matrix, Mesh, MeshBuilder, Scene, Skeleton, StandardMaterial, Texture, TransformNode, Vector3, VertexBuffer, VertexData,
   type ShadowGenerator,
 } from "@babylonjs/core";
 import binUrl from "../assets/nico/nico.bin?url";
 import headTexUrl from "../assets/nico/nico_head.jpg?url";
 import bodyTexUrl from "../assets/nico/nico_body.jpg?url";
+import arianaBinUrl from "../assets/ariana/ariana.bin?url";
+import arianaHeadUrl from "../assets/ariana/ariana_head.jpg?url";
+import arianaHairUrl from "../assets/ariana/ariana_hair.jpg?url";
+import arianaSkirtUrl from "../assets/ariana/ariana_skirt.jpg?url";
 import type { CharacterBody, Limb } from "./moves";
 import { solvePose, type Joints, type Pose, type V3 } from "./pose";
 import type { RagdollSegment } from "./rig";
@@ -27,6 +33,22 @@ interface MeshData {
   indices: Uint16Array | Uint32Array;
   boneIdx: Float32Array;
   boneW: Float32Array;
+  colors: Float32Array | null;
+  mat: MatSpec | null;
+}
+
+/** Material de una malla (cabecera del .bin). Sin él, textura con el nombre de la malla. */
+interface MatSpec {
+  tex?: string;
+  color?: [number, number, number];
+  spec?: [number, number, number];
+  power?: number;
+  /** Autoiluminación con la propia textura (0..1). */
+  glow?: number;
+  twoSided?: boolean;
+  metal?: boolean;
+  glitter?: boolean;
+  gem?: boolean;
 }
 
 interface SkinnedAsset {
@@ -38,6 +60,7 @@ interface SkinnedAsset {
 
 const ASSETS: Record<string, { bin: string; textures: Record<string, string> }> = {
   nico: { bin: binUrl, textures: { nico_head: headTexUrl, nico_body: bodyTexUrl } },
+  ariana: { bin: arianaBinUrl, textures: { ariana_head: arianaHeadUrl, ariana_hair: arianaHairUrl, ariana_skirt: arianaSkirtUrl } },
 };
 const cache = new Map<string, SkinnedAsset>();
 
@@ -70,6 +93,8 @@ function parseBin(buf: ArrayBuffer): Omit<SkinnedAsset, "textures"> {
       indices: m.index32 ? new Uint32Array(buf.slice(at("index"), at("index") + (m.indices as number) * 4)) : new Uint16Array(buf.slice(at("index"), at("index") + (m.indices as number) * 2)),
       boneIdx: Float32Array.from(bi),
       boneW: Float32Array.from(bw, (x) => x / 255),
+      colors: m.color !== undefined ? Float32Array.from(new Uint8Array(buf, at("color"), n * 4), (x) => x / 255) : null,
+      mat: (m.mat as unknown as MatSpec) ?? null,
     };
   });
   // El GLB de origen usa caras en sentido antihorario (glTF); Babylon, también en modo diestro,
@@ -149,10 +174,20 @@ function footMatrix(ankle: Vector3, toe: Vector3, right: Vector3, out: Matrix): 
   frameMatrix(x, y, z, ankle, out);
 }
 
-const BONE_ORDER = ["pelvis", "chest", "head", "upperArmL", "foreArmL", "upperArmR", "foreArmR", "thighL", "shinL", "footL", "thighR", "shinR", "footR"];
+const BONE_ORDER = ["pelvis", "chest", "head", "upperArmL", "foreArmL", "upperArmR", "foreArmR", "thighL", "shinL", "footL", "thighR", "shinR", "footR", "skirt"];
 
-/** Matrices de los 13 huesos (en el orden de BONE_ORDER) para unas articulaciones. */
-function boneMatrices(j: Joints, st: BendState, out: Matrix[], bind = false): void {
+/** Estado dinámico de la falda: vuelo (escala radial) y vaivén (inclinación) respecto a la pelvis. */
+interface SkirtState {
+  flare: number;
+  tiltX: number;
+  tiltZ: number;
+}
+
+/**
+ * Matrices de los huesos (en el orden de BONE_ORDER) para unas articulaciones. El hueso de falda
+ * (índice 13, si existe) es el marco de la pelvis con vuelo radial e inclinación.
+ */
+function boneMatrices(j: Joints, st: BendState, out: Matrix[], bind = false, skirt: SkirtState | null = null): void {
   axesMatrix(j.pelvisFrame, j.pelvis, out[0]);
   axesMatrix(j.chestFrame, j.chest, out[1]);
   // La cabeza gira algo menos respecto al pecho que en los cuerpos de piezas: el cuello y la capucha
@@ -183,6 +218,40 @@ function boneMatrices(j: Joints, st: BendState, out: Matrix[], bind = false): vo
     limbMatrices(hip, k, a, n, out[i], out[i + 1]);
     footMatrix(a, v(j[`toe${side}`]), v(j.pelvisFrame[0]), out[i + 2]);
   }
+  if (out.length > 13) {
+    const s = skirt ?? { flare: 0, tiltX: 0, tiltZ: 0 };
+    // En el espacio de la pelvis: escala radial (x, z) y una ligera inclinación del bajo.
+    const local = Matrix.Scaling(1 + s.flare, 1 - 0.25 * s.flare, 1 + s.flare)
+      .multiply(Matrix.RotationX(s.tiltX))
+      .multiply(Matrix.RotationZ(s.tiltZ));
+    local.multiplyToRef(out[0], out[13]);
+  }
+}
+
+/** Textura de destellos (lentejuelas): puntos brillantes dispersos sobre negro, para sumar como emisión. */
+function glitterTexture(scene: Scene): DynamicTexture {
+  const size = 256;
+  const tex = new DynamicTexture("glitter", { width: size, height: size }, scene, true);
+  const ctx = tex.getContext() as CanvasRenderingContext2D;
+  ctx.fillStyle = "#000";
+  ctx.fillRect(0, 0, size, size);
+  let seed = 11;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  for (let i = 0; i < 420; i++) {
+    const x = rnd() * size;
+    const y = rnd() * size;
+    const r = 0.6 + rnd() * 1.4;
+    const g = ctx.createRadialGradient(x, y, 0, x, y, r * 2.5);
+    g.addColorStop(0, "rgba(255,240,200,1)");
+    g.addColorStop(0.4, "rgba(255,200,110,0.6)");
+    g.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.fillStyle = g;
+    ctx.fillRect(x - r * 3, y - r * 3, r * 6, r * 6);
+  }
+  tex.update();
+  tex.wrapU = Texture.WRAP_ADDRESSMODE;
+  tex.wrapV = Texture.WRAP_ADDRESSMODE;
+  return tex;
 }
 
 /** Articulaciones de la pose de referencia (pose A del modelo), con los ejes del tronco sin girar. */
@@ -211,8 +280,22 @@ export class SkinnedRig {
   private readonly bones: Bone[];
   private readonly mats: StandardMaterial[] = [];
   private readonly baseEmissive: Color3[] = [];
-  private readonly matrices = BONE_ORDER.map(() => new Matrix());
+  private readonly matrices: Matrix[];
   private readonly bend: BendState = { armL: null, armR: null, legL: null, legR: null };
+  /** Mallas que pueden brillar con la capa de brillo (gemas, orbes de energía). */
+  readonly glowMeshes: Mesh[] = [];
+  private readonly skirt: SkirtState | null;
+  private skirtVel = { flare: 0, tiltX: 0, tiltZ: 0 };
+  private motion = { vx: 0, vz: 0, dt: 1 / 60 };
+  private lastYaw: number | null = null;
+  private yawSpeed = 0;
+  private readonly glitterTex: DynamicTexture[] = [];
+  private readonly gemMats: StandardMaterial[] = [];
+  /** Orbes de energía en las manos (personajes con magia). */
+  private readonly orbs: { L: Mesh; R: Mesh; mat: StandardMaterial } | null = null;
+  private magicState: { L: number; R: number } = { L: 0, R: 0 };
+  private magicTarget: { L: number; R: number } = { L: 0, R: 0 };
+  private time = 0;
   /** Raqueta (si el personaje lleva arma). */
   readonly paddle: Paddle | null = null;
   private lastPose: Pose | null = null;
@@ -225,10 +308,13 @@ export class SkinnedRig {
     this.root.parent = parent;
 
     this.skeleton = new Skeleton(`${body.skinned}_skel`, `${body.skinned}_skel`, scene);
-    const bind = BONE_ORDER.map(() => new Matrix());
+    const names = BONE_ORDER.slice(0, asset.bones.length);
+    this.matrices = names.map(() => new Matrix());
+    this.skirt = asset.bones.includes("skirt") ? { flare: 0, tiltX: 0, tiltZ: 0 } : null;
+    const bind = names.map(() => new Matrix());
     // En la pose de referencia los miembros están casi rectos: se usa el plano de flexión natural.
     boneMatrices(bindJoints(asset), { armL: null, armR: null, legL: null, legR: null }, bind, true);
-    this.bones = BONE_ORDER.map((n, i) => new Bone(n, this.skeleton, null, bind[i], null, bind[i], i));
+    this.bones = names.map((n, i) => new Bone(n, this.skeleton, null, bind[i], null, bind[i], i));
 
     for (const md of asset.meshes) {
       const mesh = new Mesh(md.name, scene);
@@ -246,24 +332,51 @@ export class SkinnedRig {
       // La caja de la pose de referencia no sirve con el cuerpo en movimiento.
       mesh.alwaysSelectAsActiveMesh = true;
       const isHead = md.name.endsWith("head");
+      const spec: MatSpec = md.mat ?? { tex: md.name, glow: isHead ? 0.32 : 0.2, spec: isHead ? [0.22, 0.2, 0.19] : [0.1, 0.1, 0.12], power: isHead ? 28 : 18 };
       const mat = new StandardMaterial(`${md.name}_mat`, scene);
-      const tex = new Texture(asset.textures[md.name], scene, false, true, Texture.TRILINEAR_SAMPLINGMODE);
-      tex.anisotropicFilteringLevel = 8;
-      mat.diffuseTexture = tex;
-      // Relleno de color propio (la textura reaparece un poco en zonas en sombra).
-      const glowTex = new Texture(asset.textures[md.name], scene, false, true, Texture.TRILINEAR_SAMPLINGMODE);
-      glowTex.level = isHead ? 0.32 : 0.2;
-      mat.emissiveTexture = glowTex;
-      // Las texturas ya llevan algo de luz horneada: especular suave y un poco de autoiluminación
-      // para que la cara no se pierda en la sombra.
-      mat.specularColor = isHead ? new Color3(0.22, 0.2, 0.19) : new Color3(0.1, 0.1, 0.12);
-      mat.specularPower = isHead ? 28 : 18;
-      const base = Color3.Black();
+      if (spec.tex) {
+        const tex = new Texture(asset.textures[spec.tex], scene, false, true, Texture.TRILINEAR_SAMPLINGMODE);
+        tex.anisotropicFilteringLevel = 8;
+        mat.diffuseTexture = tex;
+        if (spec.glow) {
+          // Relleno de color propio (la textura reaparece un poco en zonas en sombra).
+          const glowTex = new Texture(asset.textures[spec.tex], scene, false, true, Texture.TRILINEAR_SAMPLINGMODE);
+          glowTex.level = spec.glow;
+          mat.emissiveTexture = glowTex;
+        }
+      } else if (spec.color) {
+        mat.diffuseColor = new Color3(...spec.color);
+        if (spec.glow) mat.emissiveColor = new Color3(...spec.color).scale(spec.glow);
+      }
+      if (md.colors) {
+        mesh.setVerticesData(VertexBuffer.ColorKind, md.colors, false, 4);
+        mesh.useVertexColors = true;
+      }
+      const sp = spec.spec ?? [0.1, 0.1, 0.12];
+      mat.specularColor = new Color3(...sp);
+      mat.specularPower = spec.power ?? 18;
+      if (spec.twoSided) {
+        mat.backFaceCulling = false;
+        mat.twoSidedLighting = true;
+      }
+      if (spec.glitter) {
+        // Lentejuelas: destellos sumados como emisión que se desplazan levemente cada fotograma.
+        const g = glitterTexture(scene);
+        g.uScale = 7;
+        g.vScale = 7;
+        g.level = 0.55;
+        mat.emissiveTexture = g;
+        this.glitterTex.push(g);
+      }
+      if (spec.gem) this.gemMats.push(mat);
+      const base = spec.color && spec.glow ? new Color3(...spec.color).scale(spec.glow) : Color3.Black();
       mat.emissiveColor = base.clone();
-      if (alt) mat.diffuseColor = new Color3(0.62, 1.0, 0.78);
+      if (alt) mat.diffuseColor = spec.tex || md.colors ? new Color3(0.62, 1.0, 0.78) : mat.diffuseColor.multiply(new Color3(0.6, 1.1, 0.85));
       mesh.material = mat;
       // La cabeza es una malla abierta por el cuello: su contorno dibujaría una línea en la mandíbula.
-      mesh.renderOutline = !isHead;
+      // Las joyas son demasiado finas para contorno.
+      mesh.renderOutline = !isHead && !spec.gem && !md.name.endsWith("gold");
+      if (spec.gem) this.glowMeshes.push(mesh);
       mesh.outlineColor = new Color3(0.02, 0.02, 0.04);
       mesh.outlineWidth = 0.008;
       shadows?.addShadowCaster(mesh);
@@ -282,11 +395,57 @@ export class SkinnedRig {
       this.paddle.root.parent = this.root;
       // La raqueta brilla (capa de brillo): no se excluye como el cuerpo.
     }
+    if (body.magic) {
+      // Orbes de luz en las manos: se encienden al preparar y al golpear.
+      const mat = new StandardMaterial(`${body.skinned}_orb`, scene);
+      mat.disableLighting = true;
+      mat.emissiveColor = new Color3(...body.magic);
+      mat.alpha = 0.9;
+      const mk = (side: "L" | "R") => {
+        const m = MeshBuilder.CreateSphere(`orb${side}`, { diameter: 0.11, segments: 12 }, scene);
+        m.material = mat;
+        m.parent = this.ends[`hand${side}`];
+        m.isVisible = false;
+        this.glowMeshes.push(m);
+        return m;
+      };
+      this.orbs = { L: mk("L"), R: mk("R"), mat };
+    }
+  }
+
+  /** Velocidad local del cuerpo (vaivén de la falda). La llama la vista antes de apply(). */
+  setMotion(vx: number, vz: number, dt: number): void {
+    this.motion = { vx, vz, dt: Math.max(1e-4, dt) };
+  }
+
+  /** Falda como un muelle amortiguado: vuela en los giros y se inclina contra el movimiento. */
+  private updateSkirt(pose: Pose): void {
+    const s = this.skirt;
+    if (!s) return;
+    const dt = Math.min(0.05, this.motion.dt);
+    if (this.lastYaw !== null && dt > 0) {
+      const w = (pose.bodyYaw - this.lastYaw) / dt;
+      this.yawSpeed += (w - this.yawSpeed) * Math.min(1, dt * 20);
+    }
+    this.lastYaw = pose.bodyYaw;
+    const speed = Math.hypot(this.motion.vx, this.motion.vz);
+    const target = {
+      flare: Math.min(0.55, Math.abs(this.yawSpeed) * 0.045 + speed * 0.04),
+      tiltX: Math.max(-0.22, Math.min(0.22, -this.motion.vz * 0.06)),
+      tiltZ: Math.max(-0.22, Math.min(0.22, this.motion.vx * 0.06)),
+    };
+    for (const k of ["flare", "tiltX", "tiltZ"] as const) {
+      const acc = (target[k] - s[k]) * 160 - this.skirtVel[k] * 14;
+      this.skirtVel[k] += acc * dt;
+      s[k] += this.skirtVel[k] * dt;
+    }
+    s.flare = Math.max(-0.05, s.flare);
   }
 
   apply(pose: Pose): Joints {
     const j = solvePose(pose, this.body.dims);
     this.lastPose = pose;
+    this.updateSkirt(pose);
     this.applyJoints(j);
     return j;
   }
@@ -294,7 +453,7 @@ export class SkinnedRig {
   /** Coloca los huesos según unas articulaciones (animación o ragdoll). */
   applyJoints(j: Joints): void {
     this.joints = j;
-    boneMatrices(j, this.bend, this.matrices);
+    boneMatrices(j, this.bend, this.matrices, false, this.skirt);
     this.bones.forEach((b, i) => {
       b.getLocalMatrix().copyFrom(this.matrices[i]);
       b.markAsDirty();
@@ -366,6 +525,40 @@ export class SkinnedRig {
   highlight(windup: Limb | null, strike: Limb | null): void {
     const uses = (l: Limb | null) => l === "handR" || l === "both";
     this.weaponState = uses(strike) ? "strike" : uses(windup) ? "windup" : "idle";
+    const lvl = (side: "L" | "R") => {
+      const hit = (l: Limb | null) => l === `hand${side}` || l === "both";
+      return hit(strike) ? 1 : hit(windup) ? 0.55 : 0;
+    };
+    this.magicTarget = { L: lvl("L"), R: lvl("R") };
+  }
+
+  /** Brillos animados: lentejuelas, gemas de la tiara y orbes de las manos. */
+  updateShine(dt: number, resonance: boolean): void {
+    this.time += dt;
+    for (const g of this.glitterTex) {
+      // Saltos pequeños y aleatorios: los destellos "titilan" como lentejuelas al moverse la luz.
+      if (Math.random() < 0.5) {
+        g.uOffset = Math.random() * 0.02;
+        g.vOffset = Math.random() * 0.02;
+      }
+      g.level = (resonance ? 0.9 : 0.5) + 0.12 * Math.sin(this.time * 9);
+    }
+    for (const m of this.gemMats) {
+      const k = (resonance ? 0.9 : 0.25) + 0.15 * Math.sin(this.time * 6);
+      m.emissiveColor = new Color3(1, 0.85, 0.55).scale(k);
+    }
+    if (this.orbs) {
+      for (const side of ["L", "R"] as const) {
+        const t = Math.max(this.magicTarget[side], resonance ? 0.35 : 0);
+        this.magicState[side] += (t - this.magicState[side]) * Math.min(1, dt * (t > this.magicState[side] ? 30 : 7));
+        const e = this.magicState[side];
+        const m = this.orbs[side];
+        m.isVisible = e > 0.03 && this.allMeshes[0].isEnabled();
+        const pulse = 1 + 0.15 * Math.sin(this.time * 30 + (side === "L" ? 0 : 2));
+        m.scaling.setAll((0.4 + 0.9 * e) * pulse);
+      }
+      this.orbs.mat.alpha = 0.55 + 0.4 * Math.max(this.magicState.L, this.magicState.R);
+    }
   }
 
   /** Energía de la raqueta: fuego al golpear, carga en la anticipación, rayo con la Resonancia. */
@@ -384,6 +577,11 @@ export class SkinnedRig {
   setVisibility(vis: number): void {
     for (const m of this.allMeshes) m.visibility = vis;
     this.paddle?.setVisibility(vis);
+  }
+
+  /** Estado de la falda (pruebas). */
+  get skirtState(): SkirtState | null {
+    return this.skirt;
   }
 
   ragdollSegments(): RagdollSegment[] {
@@ -419,6 +617,10 @@ export class SkinnedRig {
 
   dispose(): void {
     this.paddle?.dispose();
+    this.orbs?.L.dispose();
+    this.orbs?.R.dispose();
+    this.orbs?.mat.dispose();
+    for (const g of this.glitterTex) g.dispose();
     for (const m of this.allMeshes) m.dispose();
     this.skeleton.dispose();
     this.root.dispose();

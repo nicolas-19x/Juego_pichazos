@@ -3,7 +3,7 @@
  * el estado de la simulación. Se conservan el escudo de guardia (Firmeza), el aura de Resonancia,
  * la visualización de hitboxes y el parpadeo de invulnerabilidad.
  */
-import { Color3, MeshBuilder, PointLight, Scene, StandardMaterial, TrailMesh, TransformNode, Vector3, type Mesh, type ShadowGenerator } from "@babylonjs/core";
+import { Color3, MeshBuilder, PointLight, Quaternion, Scene, StandardMaterial, TrailMesh, TransformNode, Vector3, type Mesh, type ShadowGenerator } from "@babylonjs/core";
 import { hasHitbox, isActiveAt, lastActiveTick } from "../sim/data";
 import type { Fighter } from "../sim/state";
 import { toWorld } from "../game/coords";
@@ -36,6 +36,8 @@ export class FighterView {
   hidden = false;
   /** Estelas de puños y pies: aparecen solo en el golpe (y al final de la anticipación). */
   private readonly trails: { key: "handL" | "handR" | "footL" | "footR"; mesh: TrailMesh; mat: StandardMaterial; alpha: number }[] = [];
+  /** Haz de luz desde la mano hasta el punto de impacto (personajes con magia). */
+  private readonly beams: { core: Mesh; halo: Mesh; mat: StandardMaterial; haloMat: StandardMaterial; level: number }[] = [];
 
   constructor(scene: Scene, fighter: Fighter, readonly baseColor: Color3, shadows: ShadowGenerator | null, altPalette = false) {
     this.radius = fighter.def.bodyRadius;
@@ -48,7 +50,7 @@ export class FighterView {
       : new HumanoidRig(scene, alt ? { ...this.animator.body, colors: alt } : this.animator.body, this.root, shadows);
     // Los cuerpos no brillan: la capa de brillo queda para energía, estelas y chispas.
     const glow = scene.effectLayers?.find((l) => l.getClassName() === "GlowLayer") as { addExcludedMesh?: (m: Mesh) => void } | undefined;
-    for (const m of this.rig.allMeshes) glow?.addExcludedMesh?.(m);
+    for (const m of this.rig.allMeshes) if (!(this.rig instanceof SkinnedRig) || !this.rig.glowMeshes.includes(m)) glow?.addExcludedMesh?.(m);
 
     this.guard = MeshBuilder.CreateTorus("guard", { diameter: 1, thickness: 0.05, tessellation: 40 }, scene);
     this.guard.parent = this.root;
@@ -76,10 +78,12 @@ export class FighterView {
       const d = this.rig.body.dims;
       const isWeapon = !!weapon && key === weapon.hand;
       // Con raqueta, la estela de la mano trasera tiene el ancho de la pala y color de fuego.
-      const diameter = isWeapon ? weapon.bladeRadius * 2 : key.startsWith("hand") ? d.handSize * 1.3 : d.shinRadius * 2.2;
+      const magicHand = !!this.rig.body.magic && key.startsWith("hand");
+      const diameter = isWeapon ? weapon.bladeRadius * 2 : magicHand ? 0.16 : key.startsWith("hand") ? d.handSize * 1.3 : d.shinRadius * 2.2;
       const mesh = new TrailMesh(`trail_${key}`, this.rig.ends[key], scene, diameter, isWeapon ? 14 : 10, true);
       const mat = new StandardMaterial(`trailMat_${key}`, scene);
-      mat.emissiveColor = isWeapon ? new Color3(1, 0.5, 0.15) : trailColor;
+      const magic = this.rig.body.magic;
+      mat.emissiveColor = isWeapon ? new Color3(1, 0.5, 0.15) : magic && key.startsWith("hand") ? new Color3(...magic) : trailColor;
       mat.diffuseColor = Color3.Black();
       mat.disableLighting = true;
       mat.alpha = 0;
@@ -87,6 +91,26 @@ export class FighterView {
       mesh.material = mat;
       this.trails.push({ key, mesh, mat, alpha: 0 });
     }
+
+    if (this.rig.body.magic) {
+      for (let i = 0; i < 2; i++) {
+        const mat = new StandardMaterial(`beamMat${i}`, scene);
+        mat.disableLighting = true;
+        mat.emissiveColor = new Color3(1, 0.95, 0.8);
+        const haloMat = new StandardMaterial(`beamHalo${i}`, scene);
+        haloMat.disableLighting = true;
+        haloMat.emissiveColor = new Color3(...this.rig.body.magic);
+        haloMat.alpha = 0.35;
+        const core = MeshBuilder.CreateCylinder(`beam${i}`, { diameterTop: 0.012, diameterBottom: 0.045, height: 1, tessellation: 10 }, scene);
+        const halo = MeshBuilder.CreateCylinder(`beamHalo${i}`, { diameterTop: 0.04, diameterBottom: 0.13, height: 1, tessellation: 12 }, scene);
+        core.material = mat;
+        halo.material = haloMat;
+        core.isVisible = halo.isVisible = false;
+        this.beams.push({ core, halo, mat, haloMat, level: 0 });
+      }
+    }
+    // Más luces por material: el pulso de luz de los impactos y el aura también iluminan el cuerpo.
+    for (const m of this.rig.allMeshes) if (m.material instanceof StandardMaterial) m.material.maxSimultaneousLights = 6;
 
     this.hitbox = MeshBuilder.CreateSphere("hitbox", { diameter: 1, segments: 12 }, scene);
     this.hitboxMat = new StandardMaterial("hitboxMat", scene);
@@ -153,6 +177,7 @@ export class FighterView {
     const s = Math.sin(yaw);
     const local = v3(this.velocity.x * c - this.velocity.z * s, 0, this.velocity.x * s + this.velocity.z * c);
     const out = this.animator.update(f, frozen ? 0 : Math.min(0.999, alpha), local, frozen ? 0 : dt);
+    if (this.rig instanceof SkinnedRig) this.rig.setMotion(local.x, local.z, frozen ? 0 : dt);
     if (this.ragdollDrive && this.rig instanceof SkinnedRig) {
       this.root.computeWorldMatrix(true);
       this.rig.root.computeWorldMatrix(true);
@@ -161,7 +186,10 @@ export class FighterView {
       this.rig.apply(out.pose);
     }
     this.rig.highlight(out.windup, out.strike);
-    if (this.rig instanceof SkinnedRig) this.rig.updateWeapon(frozen ? 0 : dt, f.resonanceActive);
+    if (this.rig instanceof SkinnedRig) {
+      this.rig.updateWeapon(frozen ? 0 : dt, f.resonanceActive);
+      this.rig.updateShine(frozen ? 0 : dt, f.resonanceActive);
+    }
     // Estelas: visibles en el golpe; se desvanecen rápido en la recuperación.
     for (const t of this.trails) {
       const striking = out.strike === t.key || (out.strike === "both" && t.key.startsWith("hand"));
@@ -191,6 +219,44 @@ export class FighterView {
       this.aura.scaling.set(this.radius * 3.4 * pulse, this.height * 0.8 * pulse, this.radius * 3.4 * pulse);
     }
     this.updateHitbox(f, showHitboxes);
+    this.updateBeams(f, out.strike, dt);
+  }
+
+  /**
+   * Haz de luz: en la fase activa, la magia une la mano con el centro del golpe, de modo que el
+   * alcance de la luz se ve (el golpe que llega es exactamente el de la simulación).
+   */
+  private updateBeams(f: Fighter, strike: string | null, dt: number): void {
+    if (this.beams.length === 0) return;
+    const a = f.action;
+    // Solo golpes dirigidos (los de área, centrados en el cuerpo, ya llevan su anillo de luz).
+    const active = f.state === "Action" && !!a && hasHitbox(a) && a.reach > 0.5 && isActiveAt(a, f.actionTick) && !this.hidden;
+    const hands: ("handL" | "handR")[] = !active ? [] : strike === "both" ? ["handL", "handR"] : strike === "handL" || strike === "handR" ? [strike] : [];
+    const target = a ? toWorld(f.position.add(f.facing.scale(a.reach)), a.hitHeight) : null;
+    this.beams.forEach((b, i) => {
+      const key = hands[i];
+      let show = false;
+      if (key && target) {
+        const from = this.rig.ends[key].getAbsolutePosition();
+        const d = target.subtract(from);
+        const len = d.length();
+        if (len > 0.1) {
+          show = true;
+          const dir = d.scale(1 / len);
+          for (const m of [b.core, b.halo]) {
+            m.position.copyFrom(from.add(d.scale(0.5)));
+            m.scaling.set(1, len, 1);
+            m.rotationQuaternion ??= new Quaternion();
+            Quaternion.FromUnitVectorsToRef(new Vector3(0, -1, 0), dir, m.rotationQuaternion);
+          }
+        }
+      }
+      b.level += ((show ? 1 : 0) - b.level) * Math.min(1, dt * (show ? 40 : 14));
+      const vis = b.level > 0.03;
+      b.core.isVisible = b.halo.isVisible = vis;
+      b.mat.alpha = b.level;
+      b.haloMat.alpha = 0.35 * b.level * (0.8 + 0.2 * Math.sin(performance.now() / 30));
+    });
   }
 
   private updateGuard(f: Fighter): void {
@@ -221,6 +287,12 @@ export class FighterView {
   }
 
   dispose(): void {
+    for (const b of this.beams) {
+      b.core.dispose();
+      b.halo.dispose();
+      b.mat.dispose();
+      b.haloMat.dispose();
+    }
     for (const t of this.trails) {
       t.mesh.dispose();
       t.mat.dispose();

@@ -280,6 +280,114 @@ export function createNico(): CharacterDefinition {
   return c;
 }
 
-export const CHARACTER_IDS = ["eje", "bastion", "nico"] as const;
+/**
+ * ARIANA: "Danza de Oro". Estilo propio, distinto de NICO: palmas abiertas, giros de vals y magia de
+ * luz dorada (sin patadas: el vestido de gala las impediría). Golpes rápidos y de largo alcance gracias
+ * a la luz, combos que fluyen entre giros, multi-impacto en el remolino, un cristal como proyectil y
+ * más movilidad lateral; a cambio, menos vida y menos Firmeza.
+ */
+export function createAriana(): CharacterDefinition {
+  const c = character({
+    id: "ariana", displayName: "ARIANA", maxHealth: 930, bodyRadius: 0.38, bodyHeight: 1.66, weight: 0.9,
+    walkForward: 2.7, walkBack: 2.25, sideWalk: 2.0,
+    dodgeTicks: 20, dodgeInvulnStart: 2, dodgeInvulnEnd: 14, dodgeDistance: 1.5,
+    backstepTicks: 19, backstepDistance: 1.8, maxFirmeza: 90, parryWindow: 6, trait: "ContrasAmplias",
+    resonanceActivationId: "ariana_resonar", descargaId: "ariana_descarga", definitivaId: "ariana_definitiva", impulsoId: "ariana_impulso",
+  });
+  c.actions.push(
+    action({
+      id: "ariana_rapida", displayName: "Palma de seda", family: "Rapida", intensity: HitIntensity.Leve,
+      startup: 5, active: 3, recovery: 11, reach: 1.0, hitHeight: 1.3, hitRadius: 0.42,
+      damage: 36, guardDamage: 8, hitstun: 17, blockstun: 12, pushbackHit: 0.4, pushbackBlock: 0.5, hitStop: 4,
+      energyGainOnHit: 15, energyGainOnBlock: 6,
+    }),
+    action({
+      id: "ariana_rapida2", displayName: "Abanico", family: "Rapida", intensity: HitIntensity.Leve,
+      startup: 6, active: 4, recovery: 13, reach: 1.05, hitHeight: 1.25, hitRadius: 0.5,
+      damage: 40, guardDamage: 9, hitstun: 18, blockstun: 13, pushbackHit: 0.5, pushbackBlock: 0.6, hitStop: 5,
+      energyGainOnHit: 15, energyGainOnBlock: 6,
+    }),
+    action({
+      id: "ariana_rapida3", displayName: "Pirueta de luz", family: "Impacto", intensity: HitIntensity.Media,
+      startup: 10, active: 4, recovery: 18, reach: 1.05, hitHeight: 1.2, hitRadius: 0.5, lungeDistance: 0.35,
+      damage: 62, guardDamage: 14, hitstun: 22, blockstun: 14, pushbackHit: 1.4, pushbackBlock: 0.8, hitStop: 7,
+      causesKnockdown: true, energyGainOnHit: 20, energyGainOnBlock: 8,
+    }),
+    action({
+      id: "ariana_fuerte", displayName: "Lanza de luz", family: "Impacto", intensity: HitIntensity.Fuerte,
+      startup: 14, active: 4, recovery: 20, reach: 1.35, hitHeight: 1.25, hitRadius: 0.5, lungeDistance: 0.4,
+      damage: 90, guardDamage: 22, hitstun: 24, blockstun: 16, pushbackHit: 1.2, pushbackBlock: 0.9, hitStop: 8,
+      energyGainOnHit: 30, energyGainOnBlock: 10,
+    }),
+    action({
+      id: "ariana_quiebre", displayName: "Estrella fugaz", family: "Quiebre", intensity: HitIntensity.Media,
+      startup: 17, active: 3, recovery: 25, reach: 1.05, hitHeight: 1.15, hitRadius: 0.5, lungeDistance: 0.45,
+      damage: 65, guardDamage: 0, hitstun: 22, blockstun: 0, pushbackHit: 0.7, hitStop: 8, isBreak: true, energyGainOnHit: 25,
+    }),
+    action({
+      id: "ariana_lanzador", displayName: "Ascensión", family: "Aerea", intensity: HitIntensity.Media,
+      startup: 11, active: 4, recovery: 23, reach: 0.95, hitHeight: 1.1, hitRadius: 0.5,
+      damage: 55, guardDamage: 14, hitstun: 20, blockstun: 14, pushbackHit: 0.2, pushbackBlock: 0.7, hitStop: 6,
+      launchVelocity: 6.8, energyGainOnHit: 20, energyGainOnBlock: 8, cancelGrace: 14,
+    }),
+    action({
+      id: "ariana_remate", displayName: "Corona de estrellas", family: "Aerea", intensity: HitIntensity.Fuerte,
+      startup: 8, active: 6, recovery: 16, reach: 1.05, hitHeight: 1.6, hitRadius: 0.75,
+      damage: 52, guardDamage: 10, hitstun: 20, blockstun: 12, pushbackHit: 1.3, pushbackBlock: 0.6, hitStop: 7,
+      causesKnockdown: true, energyGainOnHit: 20,
+    }),
+    action({
+      id: "ariana_proyectil", displayName: "Diamante", family: "Energia", intensity: HitIntensity.Media,
+      startup: 12, active: 1, recovery: 20,
+      damage: 50, guardDamage: 14, hitstun: 19, blockstun: 13, pushbackHit: 0.7, pushbackBlock: 0.6, hitStop: 5,
+      energyGainOnHit: 15, energyGainOnBlock: 5,
+      projectile: { speed: 12.5, lifetimeTicks: 60, radius: 0.3, height: 1.35 },
+    }),
+    action({
+      id: "ariana_asalto", displayName: "Vals", family: "Comprometida", intensity: HitIntensity.Fuerte,
+      startup: 14, active: 4, recovery: 21, reach: 1.15, hitHeight: 1.25, hitRadius: 0.5, lungeDistance: 2.0,
+      damage: 76, guardDamage: 20, hitstun: 24, blockstun: 12, pushbackHit: 1.0, pushbackBlock: 0.4, hitStop: 7,
+      tracking: true, activatesResonanceOnHit: true, energyGainOnHit: 25,
+    }),
+    action({
+      id: "ariana_giro", displayName: "Remolino dorado", family: "Area", intensity: HitIntensity.Media,
+      startup: 9, active: 12, recovery: 18, reach: 0.25, hitHeight: 1.1, hitRadius: 1.35, hits: 3, hitInterval: 4,
+      damage: 22, guardDamage: 6, hitstun: 16, blockstun: 10, pushbackHit: 0.5, pushbackBlock: 0.5, hitStop: 3,
+      tracking: true, energyGainOnHit: 8,
+    }),
+  );
+  addSystemActions(c, "ariana", 30, 135, 300, 3.0);
+  c.moves.push(
+    bind(Btn.Rapida, "Neutral", "ariana_rapida"),
+    bind(Btn.Fuerte, "Neutral", "ariana_fuerte"),
+    bind(Btn.Fuerte, "Adelante", "ariana_quiebre"),
+    bind(Btn.Fuerte, "Atras", "ariana_lanzador"),
+    bind(Btn.Poder, "Neutral", "ariana_proyectil"),
+    bind(Btn.Poder, "Adelante", "ariana_asalto"),
+    bind(Btn.Poder, "Atras", "ariana_giro"),
+  );
+  // Combos que fluyen: palma → abanico → pirueta; los giros enlazan con el cristal y el vals.
+  setRoutes(c, {
+    ariana_rapida: [route(Btn.Rapida, "ariana_rapida2"), route(Btn.Fuerte, "ariana_lanzador", "Atras", false), route(Btn.Fuerte, "ariana_fuerte"), route(Btn.Poder, "ariana_giro", "Atras", false), route(Btn.Poder, "ariana_proyectil")],
+    ariana_rapida2: [route(Btn.Rapida, "ariana_rapida3"), route(Btn.Fuerte, "ariana_lanzador", "Atras", false), route(Btn.Fuerte, "ariana_fuerte"), route(Btn.Poder, "ariana_asalto", "Adelante", false), route(Btn.Poder, "ariana_proyectil")],
+    ariana_rapida3: [route(Btn.Poder, "ariana_proyectil"), route(Btn.Poder, "ariana_asalto", "Adelante", false)],
+    ariana_fuerte: [route(Btn.Poder, "ariana_proyectil"), route(Btn.Poder, "ariana_giro", "Atras", false)],
+    ariana_lanzador: [route(Btn.Rapida, "ariana_remate"), route(Btn.Fuerte, "ariana_remate"), route(Btn.Poder, "ariana_proyectil")],
+    ariana_quiebre: [route(Btn.Rapida, "ariana_rapida"), route(Btn.Fuerte, "ariana_lanzador", "Atras", false)],
+    ariana_giro: [route(Btn.Poder, "ariana_proyectil"), route(Btn.Poder, "ariana_asalto", "Adelante", false)],
+  });
+  applyPace(c);
+  for (const a of c.actions) {
+    if (a.id === "ariana_resonar") a.displayName = "Coronación";
+    if (a.id === "ariana_descarga") a.displayName = "Rayo dorado";
+    if (a.id === "ariana_definitiva") a.displayName = "Gran vals";
+    if (a.id === "ariana_impulso") a.displayName = "Deslizamiento";
+  }
+  return c;
+}
 
-export const createCharacter = (id: string): CharacterDefinition => (id === "bastion" ? createBastion() : id === "nico" ? createNico() : createEje());
+/** Personajes jugables. EJE y BASTIÓN quedan solo como datos de prueba de la simulación. */
+export const CHARACTER_IDS = ["nico", "ariana"] as const;
+
+export const createCharacter = (id: string): CharacterDefinition =>
+  id === "ariana" ? createAriana() : id === "bastion" ? createBastion() : id === "eje" ? createEje() : createNico();

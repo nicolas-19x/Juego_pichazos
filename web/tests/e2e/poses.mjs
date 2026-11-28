@@ -34,9 +34,9 @@ await page.waitForFunction(() => window.__umbral?.ready, null, { timeout: 90000 
 await page.evaluate(() => { document.querySelectorAll(".panel,.top,.toast").forEach((e) => (e.style.display = "none")); });
 
 const shots = [];
-for (const [matchKey, who] of [["eje", 0], ["bastion", 0]]) {
-  // Enfrentamiento: EJE vs BASTIÓN (P1 = EJE) y BASTIÓN vs EJE (P1 = BASTIÓN).
-  if (matchKey === "bastion") { await page.keyboard.press("KeyC"); await sleep(1500); await page.evaluate(() => document.querySelectorAll(".panel,.top,.toast").forEach((e) => (e.style.display = "none"))); }
+for (const [matchKey, who] of [["nico", 0], ["ariana", 0]]) {
+  // Enfrentamiento: NICO vs ARIANA (P1 = NICO) y ARIANA vs NICO (P1 = ARIANA).
+  if (matchKey === "ariana") { await page.keyboard.press("KeyC"); await sleep(1500); await page.evaluate(() => document.querySelectorAll(".panel,.top,.toast").forEach((e) => (e.style.display = "none"))); }
   const actions = await page.evaluate((i) => window.__umbral.game.sim.current.fighters[i].def.actions.map((a) => ({ id: a.id, name: a.displayName, startup: a.startup, active: a.active })), who);
   const list = [["stance", null, 0, "Neutral"], ["guardia", null, 5, "Guard"], ["golpeado", null, 3, "Hitstun"], ["aire", null, 5, "Airborne"], ["derribado", null, 5, "Knockdown"], ["esquiva", null, 9, "Dodge"]];
   for (const a of actions) {

@@ -74,6 +74,12 @@ export class Sfx {
       return Math.sin(phase) * Math.sin(Math.PI * (1 - env)) * 0.45;
     }));
     this.buffers.set("ronda", tone(0.4, 660, 0.4, 0, 990));
+    // "Cristal": campanilla brillante (golpes de luz de ARIANA).
+    this.buffers.set("cristal", this.make(0.35, (t, env, rnd) => {
+      const bell = Math.sin(2 * Math.PI * 1760 * t) * 0.5 + Math.sin(2 * Math.PI * 2637 * t) * 0.3 + Math.sin(2 * Math.PI * 3520 * t) * 0.2;
+      const hit = Math.exp(-t * 400) * rnd() * 0.6;
+      return (bell * Math.exp(-t * 9) + hit) * env * 0.55;
+    }));
     // "Toc" de raqueta: golpe seco de madera y goma con el pitido corto de la pelota.
     this.buffers.set("toc", this.make(0.09, (t, env, rnd) => {
       const click = Math.exp(-t * 900) * rnd();

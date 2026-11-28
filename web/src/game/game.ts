@@ -26,7 +26,7 @@ import { Menu, type MatchMode, type MatchSetup } from "../ui/menu";
 import { toWorld, toWorld3 } from "./coords";
 
 const P_COLORS = [new Color3(0.25, 0.55, 1), new Color3(1, 0.5, 0.2)];
-const MATCHUPS: [string, string][] = [["eje", "bastion"], ["nico", "eje"], ["nico", "bastion"], ["bastion", "nico"], ["nico", "nico"], ["eje", "eje"], ["bastion", "bastion"]];
+const MATCHUPS: [string, string][] = [["nico", "ariana"], ["ariana", "nico"], ["ariana", "ariana"], ["nico", "nico"]];
 const CAMERA_LABEL: Record<CameraMode, string> = { Lateral25D: "Cámara A · 2.5D", DioramaEjeDuelo: "Cámara B · diorama", ArenaLibre: "Cámara C · libre" };
 
 export interface GameOptions {
@@ -54,7 +54,7 @@ export class Game {
   private readonly cpu: [CpuBrain, CpuBrain];
   private views: FighterView[] = [];
   private matchup = 0;
-  private chars: [string, string] = ["eje", "bastion"];
+  private chars: [string, string] = ["nico", "ariana"];
   /** Modo actual: "demo" = fondo del menú de inicio; "free" = arranque directo por URL (herramientas). */
   private mode: MatchMode | "demo" | "free" = "free";
   private readonly menu: Menu;
@@ -104,9 +104,8 @@ export class Game {
     };
     this.input.assign("single");
     const BLURBS: Record<string, string> = {
-      eje: "Ágil y rápido. Combos largos, proyectil y buena movilidad.",
-      bastion: "Pesado y resistente. Armadura en sus golpes fuertes y castigos demoledores.",
-      nico: "Callejero y veloz. Jab, cruzado y patadas encadenadas; se mueve más rápido que nadie.",
+      nico: "Tenis de mesa con poderes: revés, drive, smash y saque de fuego con su raqueta.",
+      ariana: "Danza de Oro: palmas de luz, piruetas y un cristal de la tiara. Rápida y elegante.",
     };
     const chars = CHARACTER_IDS.map((id) => ({ id, name: createCharacter(id).displayName, blurb: BLURBS[id] }));
     this.menu = new Menu(document.body, this.input, {
@@ -270,7 +269,7 @@ export class Game {
 
     const projs = sim.projectiles.map((p) => ({
       id: p.id, owner: p.owner, position: toWorld(p.position, p.height), radius: p.radius,
-      kind: sim.fighters[p.owner].def.id === "nico" ? ("pelota" as const) : undefined,
+      kind: sim.fighters[p.owner].def.id === "nico" ? ("pelota" as const) : sim.fighters[p.owner].def.id === "ariana" ? ("diamante" as const) : undefined,
     }));
     this.fx.syncProjectiles(projs);
     this.physics.syncProjectiles(projs);
@@ -363,6 +362,26 @@ export class Game {
             this.fx.shockwave(point, new Color3(0.4, 0.85, 1), 3, 0.3);
           }
         }
+        // ARIANA: estallido de luz dorada con pétalos de luz; los especiales, anillo y rayos.
+        if (att?.def.id === "ariana" && e.outcome !== "Parried") {
+          const gold = new Color3(1, 0.8, 0.38);
+          this.sfx.play("cristal", 0.75, 0.95 + 0.1 * k + Math.random() * 0.08);
+          this.fx.burst(point, gold, 18 + 10 * k, 1.2 + 0.6 * k, 0.08);
+          if (k >= 2 || e.actionId === "ariana_rapida3" || e.actionId === "ariana_quiebre") this.fx.shockwave(point, gold, 2 + k, 0.3);
+          if (e.actionId === "ariana_descarga" || e.actionId === "ariana_definitiva" || att.resonanceActive) {
+            this.fx.streaks(point, dir, new Color3(1, 0.92, 0.6), 26, 3);
+            this.fx.shockwave(point, new Color3(1, 0.95, 0.7), 3.4, 0.35);
+          }
+        }
+        // Destello de impacto para todos: estrella y pulso de luz proporcionales al golpe.
+        if (e.outcome === "Hit" || e.outcome === "GuardBreak") {
+          const c = att?.def.id === "ariana" ? new Color3(1, 0.85, 0.5) : att?.def.id === "nico" ? new Color3(1, 0.6, 0.25) : new Color3(1, 0.9, 0.7);
+          this.fx.impactFlash(point, c, 0.5 + 0.25 * k + (e.counterHit ? 0.3 : 0), 0.6 + 0.3 * k);
+        } else if (e.outcome === "Blocked") {
+          this.fx.impactFlash(point, new Color3(0.45, 0.85, 1), 0.45, 0.4);
+        } else if (e.outcome === "Parried") {
+          this.fx.impactFlash(point, new Color3(1, 0.95, 0.5), 0.9, 1);
+        }
         if (e.outcome === "Hit" || e.outcome === "GuardBreak") {
           this.counters.hits += e.outcome === "Hit" ? 1 : 0;
           this.counters.guardBreaks += e.outcome === "GuardBreak" ? 1 : 0;
@@ -401,9 +420,16 @@ export class Game {
         }
         break;
       }
-      case "ActionStarted":
+      case "ActionStarted": {
         this.sfx.play("accion", 0.5, 0.9 + Math.random() * 0.25);
+        // Remolino dorado de ARIANA: anillo de luz a ras de suelo al empezar a girar.
+        if (e.actionId === "ariana_giro" || e.actionId === "ariana_resonar") {
+          const f = sim.fighters[e.attacker];
+          this.fx.shockwave(toWorld(f.position, 0.05), new Color3(1, 0.82, 0.4), e.actionId === "ariana_giro" ? 3 : 4.5, 0.5);
+          this.sfx.play("cristal", 0.5, 0.7);
+        }
         break;
+      }
       case "ResonanceStarted":
         this.counters.resonances++;
         this.sfx.play("resonancia", 0.8);

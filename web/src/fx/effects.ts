@@ -4,7 +4,7 @@
  * Todo se dispara desde los eventos de la simulación.
  */
 import {
-  Color3, Color4, DynamicTexture, MeshBuilder, ParticleSystem, Scene, StandardMaterial, TrailMesh, Vector3, type Mesh,
+  Color3, Color4, DynamicTexture, Mesh, MeshBuilder, ParticleSystem, PointLight, Scene, StandardMaterial, TrailMesh, Vector3,
 } from "@babylonjs/core";
 import { HitIntensity } from "../sim/data";
 
@@ -22,6 +22,8 @@ interface ProjectileVisual {
   /** Pelota de NICO: aura de fuego que gira y chisporrotea. */
   aura?: Mesh;
   fire?: ParticleSystem;
+  /** El propio proyectil gira (cristal). */
+  spin?: boolean;
 }
 
 function makeSparkTexture(scene: Scene): DynamicTexture {
@@ -39,14 +41,65 @@ function makeSparkTexture(scene: Scene): DynamicTexture {
   return tex;
 }
 
+/** Estrella de impacto: núcleo blanco y cuatro rayos largos más cuatro cortos. */
+function makeStarTexture(scene: Scene): DynamicTexture {
+  const size = 128;
+  const tex = new DynamicTexture("starTex", { width: size, height: size }, scene, false);
+  const ctx = tex.getContext() as CanvasRenderingContext2D;
+  ctx.clearRect(0, 0, size, size);
+  const c = size / 2;
+  const core = ctx.createRadialGradient(c, c, 0, c, c, c * 0.45);
+  core.addColorStop(0, "rgba(255,255,255,1)");
+  core.addColorStop(0.35, "rgba(255,255,255,0.7)");
+  core.addColorStop(1, "rgba(255,255,255,0)");
+  ctx.fillStyle = core;
+  ctx.fillRect(0, 0, size, size);
+  ctx.translate(c, c);
+  for (let i = 0; i < 8; i++) {
+    const long = i % 2 === 0;
+    const L = long ? c * 0.98 : c * 0.55;
+    const w = long ? 5 : 3;
+    const g = ctx.createLinearGradient(0, 0, L, 0);
+    g.addColorStop(0, "rgba(255,255,255,0.95)");
+    g.addColorStop(1, "rgba(255,255,255,0)");
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.moveTo(0, -w);
+    ctx.lineTo(L, 0);
+    ctx.lineTo(0, w);
+    ctx.closePath();
+    ctx.fill();
+    ctx.rotate(Math.PI / 4);
+  }
+  tex.update();
+  tex.hasAlpha = true;
+  return tex;
+}
+
+interface Flash {
+  mesh: Mesh;
+  mat: StandardMaterial;
+  life: number;
+  maxLife: number;
+  size: number;
+}
+
 export class Effects {
   private readonly tex: DynamicTexture;
+  private readonly starTex: DynamicTexture;
+  private readonly flashes: Flash[] = [];
+  private readonly impactLight: PointLight;
+  private lightLife = 0;
   private readonly rings: Ring[] = [];
   private readonly projectiles = new Map<number, ProjectileVisual>();
   private readonly projMats: StandardMaterial[];
 
   constructor(private readonly scene: Scene) {
     this.tex = makeSparkTexture(scene);
+    this.starTex = makeStarTexture(scene);
+    this.impactLight = new PointLight("impactLight", Vector3.Zero(), scene);
+    this.impactLight.range = 6;
+    this.impactLight.intensity = 0;
     this.projMats = [new Color3(0.45, 0.75, 1), new Color3(1, 0.65, 0.3)].map((c, i) => {
       const m = new StandardMaterial(`proj${i}`, scene);
       m.emissiveColor = c;
@@ -154,13 +207,17 @@ export class Effects {
     }
   }
 
-  syncProjectiles(list: { id: number; owner: number; position: Vector3; radius: number; kind?: "pelota" }[]): void {
+  syncProjectiles(list: { id: number; owner: number; position: Vector3; radius: number; kind?: "pelota" | "diamante" }[]): void {
     const alive = new Set<number>();
     for (const p of list) {
       alive.add(p.id);
       let v = this.projectiles.get(p.id);
       if (!v && p.kind === "pelota") {
         v = this.makeBall(p.position, p.radius);
+        this.projectiles.set(p.id, v);
+      }
+      if (!v && p.kind === "diamante") {
+        v = this.makeDiamond(p.position, p.radius);
         this.projectiles.set(p.id, v);
       }
       if (!v) {
@@ -177,7 +234,10 @@ export class Effects {
         this.projectiles.set(p.id, v);
       }
       v.mesh.position.copyFrom(p.position);
-      if (v.aura) {
+      if (v.spin) {
+        v.mesh.rotation.y += 0.3;
+        v.mesh.rotation.z = 0.35;
+      } else if (v.aura) {
         v.aura.rotation.y += 0.35;
         v.aura.rotation.x += 0.21;
       }
@@ -193,6 +253,81 @@ export class Effects {
       v.mesh.dispose();
       this.projectiles.delete(id);
     }
+  }
+
+  /**
+   * Destello de impacto: estrella brillante orientada a la cámara que crece y se apaga en ~0,15 s,
+   * más un pulso de luz real que ilumina a los luchadores y el suelo. Hace legible cada golpe.
+   */
+  impactFlash(point: Vector3, color: Color3, size: number, light = 1): void {
+    const mesh = MeshBuilder.CreatePlane("impactStar", { size: 1 }, this.scene);
+    mesh.billboardMode = Mesh.BILLBOARDMODE_ALL;
+    mesh.position.copyFrom(point);
+    mesh.rotation.z = Math.random() * Math.PI;
+    const mat = new StandardMaterial("impactStarMat", this.scene);
+    mat.diffuseTexture = this.starTex;
+    mat.opacityTexture = this.starTex;
+    mat.emissiveColor = color;
+    mat.disableLighting = true;
+    mat.backFaceCulling = false;
+    mat.alphaMode = 1; // aditivo
+    mesh.material = mat;
+    mesh.isPickable = false;
+    this.flashes.push({ mesh, mat, life: 0.16, maxLife: 0.16, size });
+    if (light > 0) {
+      this.impactLight.position.copyFrom(point);
+      this.impactLight.diffuse = color;
+      this.impactLight.intensity = Math.max(this.impactLight.intensity, 2.5 * light);
+      this.lightLife = 0.18;
+    }
+  }
+
+  /** Cristal de luz de ARIANA: diamante facetado que gira, con estela dorada y destellos. */
+  private makeDiamond(position: Vector3, radius: number): ProjectileVisual {
+    const scene = this.scene;
+    const gem = MeshBuilder.CreatePolyhedron("diamante", { type: 1, size: radius * 0.45 }, scene);
+    gem.scaling.y = 1.5;
+    const gm = new StandardMaterial("diamanteMat", scene);
+    gm.emissiveColor = new Color3(1, 0.9, 0.6);
+    gm.diffuseColor = new Color3(1, 1, 1);
+    gm.specularColor = new Color3(1, 1, 1);
+    gm.specularPower = 128;
+    gm.alpha = 0.92;
+    gem.material = gm;
+    gem.position.copyFrom(position);
+    const aura = MeshBuilder.CreateSphere("diamanteAura", { diameter: radius * 1.6, segments: 12 }, scene);
+    const am = new StandardMaterial("diamanteAuraMat", scene);
+    am.emissiveColor = new Color3(1, 0.75, 0.3);
+    am.disableLighting = true;
+    am.alpha = 0.18;
+    aura.material = am;
+    aura.parent = gem;
+    const trail = new TrailMesh("diamanteTrail", gem, scene, radius * 0.5, 26, true);
+    const tm = new StandardMaterial("diamanteTrailMat", scene);
+    tm.emissiveColor = new Color3(1, 0.82, 0.45);
+    tm.disableLighting = true;
+    tm.alpha = 0.5;
+    trail.material = tm;
+    const fire = new ParticleSystem("diamanteDestellos", 160, scene);
+    fire.particleTexture = this.starTex;
+    fire.emitter = gem;
+    fire.minEmitBox = new Vector3(-0.06, -0.06, -0.06);
+    fire.maxEmitBox = new Vector3(0.06, 0.06, 0.06);
+    fire.color1 = new Color4(1, 0.95, 0.75, 1);
+    fire.color2 = new Color4(1, 0.75, 0.35, 1);
+    fire.colorDead = new Color4(0.6, 0.4, 0.1, 0);
+    fire.minSize = 0.05;
+    fire.maxSize = 0.14;
+    fire.minLifeTime = 0.15;
+    fire.maxLifeTime = 0.4;
+    fire.emitRate = 140;
+    fire.blendMode = ParticleSystem.BLENDMODE_ADD;
+    fire.direction1 = new Vector3(-0.4, -0.4, -0.4);
+    fire.direction2 = new Vector3(0.4, 0.6, 0.4);
+    fire.minEmitPower = 0.2;
+    fire.maxEmitPower = 0.6;
+    fire.start();
+    return { mesh: gem, trail, aura, fire, spin: true };
   }
 
   /** Pelota de tenis de mesa en llamas (saque de fuego de NICO). */
@@ -241,6 +376,24 @@ export class Effects {
   }
 
   update(dt: number): void {
+    for (let i = this.flashes.length - 1; i >= 0; i--) {
+      const f = this.flashes[i];
+      f.life -= dt;
+      const t = 1 - Math.max(0, f.life / f.maxLife);
+      const s = f.size * (0.45 + 1.1 * Math.sqrt(t));
+      f.mesh.scaling.set(s, s, s);
+      f.mat.alpha = 1 - t * t;
+      if (f.life <= 0) {
+        f.mesh.dispose();
+        f.mat.dispose();
+        this.flashes.splice(i, 1);
+      }
+    }
+    if (this.lightLife > 0) {
+      this.lightLife -= dt;
+      this.impactLight.intensity *= Math.exp(-dt * 18);
+      if (this.lightLife <= 0) this.impactLight.intensity = 0;
+    }
     for (let i = this.rings.length - 1; i >= 0; i--) {
       const r = this.rings[i];
       r.life -= dt;

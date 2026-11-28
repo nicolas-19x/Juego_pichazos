@@ -16,6 +16,17 @@ _Pendiente._ CPU: ? · GPU/VRAM: ? · RAM: ? · Windows (versión ?) · Mando: ?
 ## Decisiones vigentes
 Pilares y alcance del brief; cámara candidata diorama con eje de duelo (pendiente de A/B/C); combate de `COMBAT_DESIGN.md`; vertical slice EJE + BASTIÓN; web con Babylon.js + Havok; WebGL2 base; simulación propia determinista; física solo secundaria.
 
+## ARIANA y roster NICO + ARIANA (28-nov-2026, sexta entrega)
+- **Roster jugable: NICO y ARIANA.** EJE y BASTIÓN salen del menú, la selección y la demostración. Su frame data se conserva solo como datos de prueba de la simulación (las pruebas de combate lo usan), y NICO parte del de EJE.
+- **ARIANA** (`tools/ariana`) parte de un GLB de vestido de gala con la cara rota (un cono):
+  - Cabeza escaneada feminizada con la foto de su cara proyectada en alta resolución, y pelo largo ajustado a la cabeza nueva.
+  - Tiara con gemas que brillan, collar con cruz y corpiño cobrizo con fruncido metálico.
+  - Falda reducida con lentejuelas que centellean y hueso de falda: vuela en los giros y se balancea al moverse.
+- **Estilo "Danza de Oro", distinto del de NICO:** palmas abiertas, giros de vals y luz dorada, sin patadas.
+  - Golpes: Palma de seda, Abanico, Pirueta de luz, Lanza de luz, Estrella fugaz (rompe guardia), Ascensión (lanzador), Corona de estrellas, Diamante (cristal proyectil), Vals, Remolino dorado (3 impactos), Coronación, Rayo dorado y Gran vals.
+  - Menos vida (930), más movilidad y combos que fluyen entre giros.
+- **Impactos legibles para todos:** estrella de impacto, pulso de luz real y haz de luz de la mano al punto de impacto en los golpes de ARIANA, con "cristal" sonoro.
+
 ## La raqueta de NICO (28-nov-2026, quinta entrega)
 - Raqueta de tenis de mesa procedural (`fighters/paddle.ts`): pala de contrachapado de 5 capas, goma roja y negra con poro y logotipo ficticio, cinta de canto, mango acampanado con veta y virola, y aura de energía.
 - Muñeca en las poses (`wristPitch`, `wristRoll`) y marco del arma (`fighters/weapon.ts`). En las claves de golpe la que llega al hitbox es la PALA: `placeWeapon` corrige la mano con el IK, y las pruebas lo verifican.

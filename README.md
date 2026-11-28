@@ -8,7 +8,7 @@ Juego de combate 3D 1 contra 1 en arenas compactas. **Plataforma: web (TypeScrip
 
 **Lo más fácil:** descarga [`entregas/UMBRAL_graybox_fase1.html`](entregas/UMBRAL_graybox_fase1.html) y ábrelo con doble clic en **Chrome o Edge**. No hace falta instalar nada. Pulsa una tecla para activar el sonido.
 
-Personajes: **EJE** (equilibrado), **BASTIÓN** (pesado) y **NICO** (modelo escaneado con piel, pelea con una raqueta de tenis de mesa con poderes).
+Personajes: **NICO** (pelea con una raqueta de tenis de mesa con poderes) y **ARIANA** (vestido de gala, estilo "Danza de Oro" con magia de luz).
 
 Al abrirlo aparece el **menú de inicio**: Versus CPU, **Versus 2 jugadores** (mismo PC) o Entrenamiento.
 - **Sin mandos** (teclado compartido): Jugador 1 `WASD` + `F` Rápida · `G` Fuerte · `H` Poder · `V` Guardia · `B` Esquiva · `T` Fuerte+Poder. Jugador 2 `flechas` + `K` Rápida · `L` Fuerte · `Ñ` Poder · `,` Guardia · `.` Esquiva · `O` Fuerte+Poder (o el teclado numérico).
@@ -23,7 +23,7 @@ Opciones en la URL (añádelas tras `index.html`, p. ej. `UMBRAL_graybox_fase1.h
 cd web
 npm install
 npm run dev        # abre el juego con recarga instantánea
-npm test           # 78 tests de la simulación y la animación
+npm test           # 72 tests de la simulación y la animación
 npm run build && npm run e2e   # prueba automática con capturas
 npm run build:single           # genera el HTML de un solo archivo
 ```

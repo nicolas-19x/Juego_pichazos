@@ -84,7 +84,7 @@ try {
   const x1 = await p2.evaluate(() => window.__umbral.game.sim.current.fighters[0].position.x);
   check("tecla D acerca a P1 al rival", x1 > x0 + 0.3, `x ${x0.toFixed(2)} → ${x1.toFixed(2)}`);
   await p2.keyboard.press("KeyJ"); await sleep(300);
-  const used = await p2.evaluate(() => window.__umbral.game.eventLog.some((e) => e.startsWith("ActionStarted:") && e.endsWith(":eje_rapida")));
+  const used = await p2.evaluate(() => window.__umbral.game.eventLog.some((e) => e.startsWith("ActionStarted:") && e.endsWith(":nico_rapida")));
   check("tecla J lanza la Rápida", used);
   await p2.close();
 
@@ -97,12 +97,12 @@ try {
   await shot(p3, "08_seleccion_versus");
   const title = await p3.evaluate(() => document.querySelector(".menu h2")?.textContent);
   check("selección de personajes en Versus 2 jugadores", title === "Versus 2 jugadores", String(title));
-  await p3.keyboard.press("KeyD"); // P1 cambia de personaje (EJE → BASTIÓN)
-  await p3.keyboard.press("ArrowRight"); // P2 cambia (BASTIÓN → NICO, el modelo con piel)
+  await p3.keyboard.press("KeyD"); // P1 cambia de personaje (NICO → ARIANA)
+  await p3.keyboard.press("ArrowRight"); // P2 cambia (ARIANA → NICO)
   await p3.keyboard.press("Enter"); await sleep(200);
   check("el menú se cierra al empezar", !(await menuOn()));
   const picked = await p3.evaluate(() => window.__umbral.game.sim.current.fighters.map((f) => f.def.id).join(","));
-  check("cada jugador elige su personaje", picked === "bastion,nico", picked);
+  check("cada jugador elige su personaje", picked === "ariana,nico", picked);
   await p3.waitForFunction(() => window.__umbral.game.sim.current.phase === "Fighting", null, { timeout: 30000 });
   const pos = () => p3.evaluate(() => window.__umbral.game.sim.current.fighters.map((f) => f.position.x));
   const [a0, b0] = await pos();
@@ -115,7 +115,7 @@ try {
   await p3.keyboard.press("KeyK"); await sleep(500);
   await p3.keyboard.press("KeyF"); await sleep(500);
   const acts = await p3.evaluate(() => window.__umbral.game.eventLog.filter((e) => e.startsWith("ActionStarted:")).join(" "));
-  check("K lanza la Rápida de P2 y F la de P1", acts.includes(":bastion_rapida") && acts.includes(":nico_rapida"), acts);
+  check("K lanza la Rápida de P2 y F la de P1", acts.includes(":ariana_rapida") && acts.includes(":nico_rapida"), acts);
   await p3.keyboard.press("KeyG"); await sleep(300);
   check("G (Fuerte de P1) no activa la herramienta de física", await p3.evaluate(() => window.__umbral.game.physicsViewer === null));
   await shot(p3, "09_versus_teclado");
