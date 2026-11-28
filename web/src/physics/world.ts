@@ -133,8 +133,8 @@ export class PhysicsWorld {
   buildProps(arenaRadius: number): void {
     if (!this.quality.props) return;
     const crateMat = this.mat("crate", new Color3(0.55, 0.42, 0.28));
-    const barrelMat = this.mat("barrel", new Color3(0.35, 0.4, 0.48));
-    const blockMat = this.mat("block", new Color3(0.62, 0.6, 0.66));
+    const barrelMat = this.mat("barrel", new Color3(0.45, 0.28, 0.16));
+    const blockMat = this.mat("block", new Color3(0.68, 0.64, 0.56));
 
     const place = (mesh: Mesh, shape: PhysicsShapeType, mass: number, angle: number, radius: number, y: number, offset = Vector3.Zero()) => {
       mesh.position = new Vector3(Math.sin(angle) * radius, y, Math.cos(angle) * radius).add(offset);
